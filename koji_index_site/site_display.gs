@@ -16,8 +16,8 @@
  * 「サイト表示」には、フラグ列（S列）を出さない（中身を消して列を隠す）。
  *
  * 【フラグ】工事Index の S列（フラグ）をプルダウンで選ぶと、その行の B〜P列の書式を変えます（S列のセルの色も同じにする）。
- *  未施工：元に戻す（文字は黒、セルの色は外す＝しま模様に戻る）
- *  継続-請無・継続-請有・工事完了：文字をピンク
+ *  未施工・継続-請無・継続-請有・完工繰越：文字をピンク（セルはもとの色）
+ *  空欄（フラグを消す）：元に戻す（文字は黒、セルはもとの色）
  *  完工：セルをグレー　／　中止・重複：セルを濃いグレー
  */
 
@@ -38,11 +38,12 @@ const FORMAT_FIRST_COL = 2;          // B列
 const FORMAT_LAST_COL = 16;          // P列
 const TEXT_BLACK = '#000000';
 const TEXT_PINK = '#FF4FA3';
+const RESET_STYLE = { font: TEXT_BLACK, background: null };   // フラグを消したとき：元に戻す
 const FLAG_STYLES = {
-  '未施工':   { font: TEXT_BLACK, background: null },        // 元に戻す（しま模様は条件付き書式で付く）
+  '未施工':   { font: TEXT_PINK, background: null },
   '継続-請無': { font: TEXT_PINK, background: null },
   '継続-請有': { font: TEXT_PINK, background: null },
-  '工事完了': { font: TEXT_PINK, background: null },
+  '完工繰越': { font: TEXT_PINK, background: null },
   '完工':     { font: TEXT_BLACK, background: '#D9D9D9' },   // グレーアウト
   '中止':     { font: TEXT_BLACK, background: '#808080' },   // ダークアウト
   '重複':     { font: TEXT_BLACK, background: '#808080' }
@@ -85,12 +86,12 @@ function menuApplyAllFlags() {
 /**
  * first〜last 行の S列を読み、B〜P列の文字色・セルの色を付ける（S列のセルの色も同じにする）
  *  ・完工・中止・重複：セルをグレーにする。グレーにする直前の色を、S列のセルのメモに「元の色」として残す
- *  ・それ以外（未施工・継続・工事完了・空欄）：
+ *  ・それ以外（未施工・継続・完工繰越・空欄）：
  *      グレーになっている行は、メモの「元の色」に戻す（塗りつぶし無しなら無しに戻す）。
  *      メモが無い（この版より前にグレーにした）行だけ、近くのグレーでない行の色を使う。
  *      グレーでない行は、セルの色はそのまま（文字色だけ変える）
  *  一覧に無い値の行は触らない
- * @param {boolean} blankResets true：空欄も「未施工」と同じく元に戻す（フラグを消したとき）
+ * @param {boolean} blankResets true：空欄は元に戻す（文字は黒・セルはもとの色。フラグを消したとき）
  *                              false：空欄の行は触らない（まとめて付け直すとき。手で付けた色を消さない）
  * @return {number} 書式を付けた行数
  */
@@ -110,7 +111,7 @@ function applyFlagRows_(sheet, first, last, blankResets) {
   for (let row = from; row <= Math.min(last, end); row++) {
     const i = row - FLAG_FIRST_ROW;
     const flag = flags[i];
-    const style = flag === '' ? (blankResets ? FLAG_STYLES['未施工'] : null) : FLAG_STYLES[flag];
+    const style = flag === '' ? (blankResets ? RESET_STYLE : null) : FLAG_STYLES[flag];
     if (!style) continue;
 
     const current = colors[i];

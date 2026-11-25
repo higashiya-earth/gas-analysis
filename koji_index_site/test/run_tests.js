@@ -136,7 +136,7 @@ const rowStyle = (sh, row) => ({ font: [2, 9, 16].map(c => sh.fonts[`${row},${c}
 
 test('フラグを選ぶと B〜P列だけ書式が変わる（ピンク・グレー・濃いグレー）', () => {
   const w = world(); const { gas } = load(w);
-  [['継続-請無', 4], ['継続-請有', 5], ['工事完了', 6], ['完工', 7], ['中止', 8]].forEach(([f, row]) => { setFlag(w, row, f); gas.onEdit({ range: w.src.getRange(row, 19) }); });
+  [['継続-請無', 4], ['継続-請有', 5], ['完工繰越', 6], ['完工', 7], ['中止', 8]].forEach(([f, row]) => { setFlag(w, row, f); gas.onEdit({ range: w.src.getRange(row, 19) }); });
   const P = '#FF4FA3';
   assert.deepStrictEqual(rowStyle(w.src, 4), { font: [P, P, P], bg: [null, null, null], out: [null, null, null] });
   assert.deepStrictEqual(rowStyle(w.src, 6).font, [P, P, P]);
@@ -146,12 +146,17 @@ test('フラグを選ぶと B〜P列だけ書式が変わる（ピンク・グ�
   assert.strictEqual(w.ss.getSheetByName('サイト表示'), null, 'フラグの変更ではサイト表示を更新しない');
 });
 
-test('「未施工」・空欄にすると元に戻す（文字は黒、セルの色を外す）。一覧に無い値は触らない', () => {
+test('「未施工」は文字ピンク（グレーはもとの色に戻す）、空欄にすると元に戻す（文字は黒）。一覧に無い値・旧名「工事完了」は触らない', () => {
   const w = world(); const { gas } = load(w);
   setFlag(w, 5, '完工'); gas.onEdit({ range: w.src.getRange(5, 19) });
   setFlag(w, 5, '未施工'); gas.onEdit({ range: w.src.getRange(5, 19) });
-  assert.deepStrictEqual(rowStyle(w.src, 5), { font: ['#000000', '#000000', '#000000'], bg: [null, null, null], out: [null, null, null] });
-  setFlag(w, 6, '工事完了'); gas.onEdit({ range: w.src.getRange(6, 19) });
+  assert.deepStrictEqual(rowStyle(w.src, 5), { font: ['#FF4FA3', '#FF4FA3', '#FF4FA3'], bg: [null, null, null], out: [null, null, null] });
+  setFlag(w, 5, ''); gas.onEdit({ range: w.src.getRange(5, 19) });
+  assert.deepStrictEqual(rowStyle(w.src, 5).font, ['#000000', '#000000', '#000000']);
+  setFlag(w, 8, '工事完了'); gas.onEdit({ range: w.src.getRange(8, 19) });
+  assert.deepStrictEqual(rowStyle(w.src, 8).font, [null, null, null], '旧名で書式が変わった');
+  setFlag(w, 6, '完工繰越'); gas.onEdit({ range: w.src.getRange(6, 19) });
+  assert.deepStrictEqual(rowStyle(w.src, 6).font, ['#FF4FA3', '#FF4FA3', '#FF4FA3']);
   setFlag(w, 6, ''); gas.onEdit({ range: w.src.getRange(6, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 6).font, ['#000000', '#000000', '#000000']);
   setFlag(w, 7, 'その他'); gas.onEdit({ range: w.src.getRange(7, 19) });

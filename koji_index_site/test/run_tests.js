@@ -460,6 +460,34 @@ test('保存する行が無いときは、何も変えずに止める', () => {
   assert.strictEqual(w.copies.length, 0, '控えを作った');
 });
 
+test('再点検：保存した月は URL一覧にすぐ足し、請求金額更新はリンク一覧が古くても年のフォルダーから見つける', () => {
+  const w = archiveWorld();
+  const list = new Sheet('URL一覧', [['キー', '年', '月', 'ファイル名', '区分', 'URL', 'フォルダー', '更新日']]);
+  const settings = w.settings;
+  w.remote['1g-5goUi7qf7z4THuJ1zBrpaj8OCjtgd5FdGavXqmCck'] = { getSheetByName: n => (n === '設定' ? settings : n === 'URL一覧' ? list : null) };
+  const { gas } = load(w);
+  gas.archiveRun('2026-11');
+  const row = list.cells[1];
+  assert.deepStrictEqual([row[1], row[2], row[3]], [2026, 11, '工事インデックス　2026年11月'], 'URL一覧に足していない');
+  // URL一覧を空に戻しても（リンク一覧の更新前）、年のフォルダーから見つける
+  list.cells = [list.cells[0]];
+  const archived = w.y2026.files.find(f => f.name === '工事インデックス　2026年11月');
+  archived.getId = () => 'ARCH11'; archived.getName = () => archived.name;
+  const f = gas.monthFile_({}, 2026, 11);
+  assert.ok(f && f.id === 'ARCH11', '年のフォルダーから見つけられない');
+  assert.strictEqual(gas.monthFile_({}, 2026, 10), null, '無い月は null');
+});
+
+test('再点検：年のフォルダーが全角空白の名前（2024年　工事インデックス）でも、二重に作らない', () => {
+  const w = archiveWorld();
+  const group = makeFolder(w, 'G2028xxxxxxxxx', '2028年・2029年工事インデックス', w.root); w.root.folders.push(group);
+  const y2028 = makeFolder(w, 'Y2028xxxxxxxxx', '2028年　工事インデックス', group); group.folders.push(y2028);
+  const { gas } = load(w);
+  gas.archiveRun('2028-1');
+  assert.deepStrictEqual(w.created.filter(n => /2028/.test(n)), [], '既にあるフォルダーを作り直した');
+  assert.strictEqual(w.book.movedTo, '2028年　工事インデックス');
+});
+
 let failed = 0;
 tests.forEach(([n, f]) => { try { f(); console.log(`ok   ${n}`); } catch (e) { failed++; console.log(`FAIL ${n}\n     ${e.message}`); } });
 console.log(`\n${tests.length - failed}/${tests.length} passed`);

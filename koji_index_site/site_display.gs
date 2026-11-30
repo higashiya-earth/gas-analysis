@@ -358,7 +358,7 @@ function billingPlan(ym) {
   const { y, m } = parseYm_(ym);
   const index = monthFileIndex_();
   const months = previousMonthsInTerm_(y, m).map(p => {
-    const f = index[ymKey_(p.y, p.m)];
+    const f = monthFile_(index, p.y, p.m);
     return { label: `${p.y}年${p.m}月`, found: !!f, name: f ? f.name : '' };
   });
   const ts = termStartYear_(y, m);
@@ -390,7 +390,7 @@ function billingUpdate_(ym) {
   const index = monthFileIndex_();
   const prev = {}, used = [], missing = [];
   previousMonthsInTerm_(y, m).forEach(p => {
-    const f = index[ymKey_(p.y, p.m)];
+    const f = monthFile_(index, p.y, p.m);
     if (!f) { missing.push(`${p.y}年${p.m}月`); return; }
     const sums = monthFileSums_(f.id);
     Object.keys(sums).forEach(k => { prev[k] = (prev[k] || 0) + sums[k]; });
@@ -477,6 +477,25 @@ function monthFileIndex_() {
     if (y && m && id) index[ymKey_(y, m)] = { id, name: r[2] };
   });
   return index;
+}
+
+/**
+ * その年月の月ファイル：URL一覧にあればそれ、無ければ年のフォルダーから名前で探す
+ * （過去インデックス保存の直後で、リンク一覧がまだ更新されていないときのため）
+ */
+function monthFile_(index, y, m) {
+  const f = index[ymKey_(y, m)];
+  if (f) return f;
+  try {
+    const year = findYearFolder_(y, false);
+    if (!year.folder) return null;
+    const name = archiveName_(y, m);
+    for (const n of [name, name + '.xlsx']) {
+      const it = year.folder.getFilesByName(n);
+      if (it.hasNext()) { const file = it.next(); return { id: file.getId(), name: file.getName() }; }
+    }
+  } catch (e) { /* 見つからなければ null */ }
+  return null;
 }
 
 /** プルダウン：前の期の7月〜今の期の6月（24か月）。年が進むと自動で進む */
@@ -627,7 +646,7 @@ function archiveRun(ym) {
       `main の控え：${OLD_FOLDER_NAME} に「${r.backup}」`];
     if (r.movedOld) lines.push(`同じ名前の古いファイルは ${OLD_FOLDER_NAME} へ移しました`);
     if (r.createdFolder) lines.push(`フォルダーを新しく作り、リンク一覧の設定シートに追加しました`);
-    lines.push('', 'ポータルには、リンク一覧の次の更新（毎朝5時台、または「今すぐ更新」）で表示されます。', '必要なら続けて「請求金額更新」で翌月を計算してください。');
+    lines.push('', 'リンク一覧にも追加したので、ポータルにも数分で表示されます。', '必要なら続けて「請求金額更新」で翌月を計算してください。');
     return lines.join('\n');
   } finally {
     lock.releaseLock();
@@ -670,6 +689,7 @@ function archive_(ym) {
   book.getSheets().filter(s => s.getSheetId() !== copy.getSheetId()).forEach(s => book.deleteSheet(s));
   trimArchiveSheet_(copy, keep);
   DriveApp.getFileById(book.getId()).moveTo(year.folder);
+  addToLinkList_(y, m, name, book.getUrl ? book.getUrl() : `https://docs.google.com/spreadsheets/d/${book.getId()}/edit`, year.folder.getName());
 
   // 5. main を翌月用に（新しいファイルができてから変える）
   rows.carry.forEach(r => CLEAR_COLS.forEach(c => sheet.getRange(r, c).clearContent()));
@@ -769,9 +789,17 @@ function findYearFolder_(y, create) {
   const root = DriveApp.getFolderById(known).getParents().next().getParents().next();
   const g = y % 2 === 0 ? y : y - 1;
   const group = childFolder_(root, `${g}年・${g + 1}年工事インデックス`, true);
-  const folder = childFolder_(group, `${y}年 工事インデックス`, true);
+  const folder = childFolder_(group, `${y}年　工事インデックス`, false) || childFolder_(group, `${y}年 工事インデックス`, true);   // 全角・半角のどちらの空白でも
   settings.appendRow([y, '', folder.getUrl(), `${ARCHIVE_NAME_HEAD}${y}年（過去インデックス保存で作成）`]);
   return { folder, created: true };
+}
+
+/** リンク一覧の URL一覧に1行足す（次の自動更新でも同じ内容に書き直される） */
+function addToLinkList_(y, m, name, url, folderName) {
+  try {
+    const list = SpreadsheetApp.openById(LINKS_SPREADSHEET_ID).getSheetByName(LINKS_LIST_SHEET);
+    if (list) list.getRange(list.getLastRow() + 1, 2, 1, 7).setValues([[y, m, name, '', url, folderName, new Date()]]);
+  } catch (e) { /* 足せなくても保存は済んでいる。リンク一覧の次の更新で載る */ }
 }
 
 function childFolder_(parent, name, create) {

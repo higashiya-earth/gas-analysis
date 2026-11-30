@@ -24,7 +24,17 @@ class Sheet {
   deleteRows(s, n) {
     this.cells.splice(s - 1, n); this.maxRows -= n;
     const h = {}; Object.keys(this.heights).map(Number).forEach(k => { if (k < s) h[k] = this.heights[k]; else if (k >= s + n) h[k - n] = this.heights[k]; }); this.heights = h;
+    ['bgs', 'fonts', 'notes', 'formats'].forEach(mapName => {
+      const m = {}; Object.keys(this[mapName]).forEach(k => { const [r, c] = k.split(',').map(Number);
+        if (r < s) m[k] = this[mapName][k]; else if (r >= s + n) m[`${r - n},${c}`] = this[mapName][k]; }); this[mapName] = m; });
   }
+  deleteColumns(s, n) { this.maxCols -= n; this.cells.forEach(r => r.splice(s - 1, n)); }
+  getFilter() { return this.filter || null; }
+  getSheetId() { return this.sid || (this.sid = Math.floor(Math.random() * 1e9)); }
+  setName(n) { this.name = n; return this; }
+  copyTo(book) { const c = new Sheet(this.name + ' のコピー', this.cells.map(r => r.slice())); c.maxRows = this.maxRows; c.maxCols = this.maxCols;
+    ['bgs', 'fonts', 'notes', 'formats'].forEach(k => { c[k] = Object.assign({}, this[k]); }); c.cf = this.cf; book.sheets.push(c); return c; }
+  appendRow(row) { this.cells.push(row.slice()); }
   clear() { this.cells = []; this.formats = {}; }
   clearConditionalFormatRules() { this.cf = 0; }
   setFrozenRows(n) { this.frozen[0] = n; } setFrozenColumns(n) { this.frozen[1] = n; }
@@ -40,6 +50,12 @@ class Sheet {
     return {
       getNotes: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.notes[`${r + i},${c + j}`] || '')),
       setNote(v) { if (v) s.notes[`${r},${c}`] = v; else delete s.notes[`${r},${c}`]; return this; },
+      getDisplayValue: () => String(s.get(r, c)),
+      setValue(v) { s.set(r, c, v); return this; },
+      getBackground: () => s.bgs[`${r},${c}`] || '#ffffff',
+      setDataValidation(v) { s.validations = s.validations || []; s.validations.push([r, c, nr, nc, v]); return this; },
+      createFilter() { s.filter = { getRange: () => s.getRange(r, c, nr, nc), remove() { s.filter = null; } }; return s.filter; },
+      getNumRows: () => nr,
       getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.get(r + i, c + j))),
       setValues(v) { v.forEach((row, i) => row.forEach((x, j) => s.set(r + i, c + j, x))); return this; },
       getBackgrounds: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.bgs[`${r + i},${c + j}`] || '#ffffff')),
@@ -50,6 +66,7 @@ class Sheet {
       copyTo(dest, type) {
         const d = dest.getSheet(), dr = dest.getRow(), dc = dest.getColumn();
         if (type === 'PASTE_COLUMN_WIDTHS') { for (let j = 0; j < nc; j++) d.widths[dc + j] = s.widths[c + j] || 100; return; }
+        if (type === 'PASTE_FORMAT') { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const f = s.formats[`${r + i},${c + j}`]; if (f) d.formats[`${dr + i},${dc + j}`] = f; } return; }
         if (dr + nr - 1 > d.maxRows) throw new Error('貼り付けが範囲外');
         for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
           d.set(dr + i, dc + j, s.get(r + i, c + j));
@@ -80,15 +97,19 @@ function world() {
 function load(w) {
   const alerts = [], triggers = [], menus = [], dialogs = [], copies = [], trashed = [], props = w.props || (w.props = {});
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS', PASTE_FORMAT: 'PASTE_FORMAT' },
+      newDataValidation: () => { const b = { requireCheckbox: () => b, build: () => 'checkbox' }; return b; },
+      create: name => w.create(name),
       getUi: () => ({ alert: m => alerts.push(m), showModalDialog: (h, t) => dialogs.push(t),
         createMenu: name => { const mn = { addItem(l, f) { menus.push([name, l, f]); return mn; }, addSeparator() { return mn; }, addToUi() {} }; return mn; } }),
       openById: id => { const f = (w.remote || {})[id]; if (!f) throw new Error('no file ' + id); return f; } },
     HtmlService: { createHtmlOutput: h => ({ setWidth() { return this; }, setHeight() { return this; }, html: h }) },
     PropertiesService: { getDocumentProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     MimeType: { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' },
-    DriveApp: { getFileById: id => { const f = (w.driveFiles || {})[id]; if (!f) throw new Error('no drive file ' + id);
-      return { getLastUpdated: () => new Date(f.updated), getMimeType: () => f.mime, setTrashed: t => { f.trashed = t; trashed.push(id); } }; } },
+    Utilities: { formatDate: () => '20261201-0900' },
+    DriveApp: { getFileById: id => { if (w.driveFile && w.driveFile(id)) return w.driveFile(id); const f = (w.driveFiles || {})[id]; if (!f) throw new Error('no drive file ' + id);
+      return { getLastUpdated: () => new Date(f.updated), getMimeType: () => f.mime, setTrashed: t => { f.trashed = t; trashed.push(id); } }; },
+      getFolderById: id => { const f = w.folders && w.folders[id]; if (!f) throw new Error('no folder ' + id); return f; } },
     Drive: w.noDriveApi ? undefined : { Files: { create() {}, copy: (meta, id) => { copies.push([id, meta]); const tid = 'tmp-' + id;
       w.remote[tid] = w.remote[id]; w.driveFiles[tid] = { updated: 0, mime: meta.mimeType }; return { id: tid }; } } },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -282,8 +303,8 @@ function billingWorld() {
 test('メニュー名：サブメニュー ＞ ポータル即時更新・ポータル自動更新設定・フラグの書式…・請求金額更新', () => {
   const { gas, menus } = load(world());
   gas.onOpen();
-  assert.deepStrictEqual(menus.map(m => m[0] + '>' + m[1]), ['サブメニュー>ポータル即時更新', 'サブメニュー>ポータル自動更新設定', 'サブメニュー>フラグの書式をすべて付け直す', 'サブメニュー>請求金額更新']);
-  assert.deepStrictEqual(menus.map(m => m[2]), ['menuUpdateSite', 'setupSiteTrigger', 'menuApplyAllFlags', 'menuBillingUpdate']);
+  assert.deepStrictEqual(menus.map(m => m[0] + '>' + m[1]), ['サブメニュー>ポータル即時更新', 'サブメニュー>ポータル自動更新設定', 'サブメニュー>フラグの書式をすべて付け直す', 'サブメニュー>請求金額更新', 'サブメニュー>過去インデックス保存']);
+  assert.deepStrictEqual(menus.map(m => m[2]), ['menuUpdateSite', 'setupSiteTrigger', 'menuApplyAllFlags', 'menuBillingUpdate', 'menuArchive']);
 });
 
 test('プルダウン：前の期の7月〜今の期の6月。7月1日で1期分進む', () => {
@@ -330,6 +351,113 @@ test('計算：V＝今月の O列、W＝7〜9月の月ファイル＋今月。11
 test('Drive API が無いときは、追加の手順が分かるエラー', () => {
   const w = billingWorld(); w.noDriveApi = true; const { gas } = load(w);
   assert.throws(() => gas.billingRun('2026-11'), /サービス」に Drive API を追加/);
+});
+
+// ===== 過去インデックス保存 =====
+const iter = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
+function makeFolder(w, id, name, parent) {
+  const f = { id, name, parent, folders: [], files: [], getName: () => f.name, getId: () => id, getUrl: () => `https://drive.google.com/drive/folders/${id}`,
+    getFoldersByName: n => iter(f.folders.filter(x => x.name === n)), getFilesByName: n => iter(f.files.filter(x => x.name === n)),
+    getParents: () => iter(parent ? [parent] : []),
+    createFolder: n => { const c = makeFolder(w, id + '_' + f.folders.length + 'xxxxxxxxxx', n, f); f.folders.push(c); w.created.push(n); return c; } };
+  w.folders[id] = f;
+  return f;
+}
+function makeFile(name, folder) {
+  const file = { name, folder, setName(n) { file.name = n; return file; }, moveTo(to) { file.folder.files = file.folder.files.filter(x => x !== file); to.files.push(file); file.folder = to; return file; } };
+  folder.files.push(file);
+  return file;
+}
+function archiveWorld() {
+  const w = world();
+  w.created = []; w.folders = {};
+  const root = makeFolder(w, 'ROOTxxxxxxxxxx', '100_作業指示書_共有', null);
+  const group = makeFolder(w, 'GROUPxxxxxxxxx', '2026年・2027年工事インデックス', root); root.folders.push(group);
+  const y2026 = makeFolder(w, 'Y2026xxxxxxxxx', '2026年 工事インデックス', group); group.folders.push(y2026);
+  makeFile('工事インデックス　2026年11月', y2026);   // 前から置いてある同じ名前のファイル
+  w.y2026 = y2026; w.root = root;
+  const settings = new Sheet('設定', [['年', '区分', 'フォルダーのURL'], [2026, '', 'https://drive.google.com/drive/folders/Y2026xxxxxxxxx'], [2025, 'R', 'https://drive.google.com/drive/folders/RRRRRxxxxxxxxx'], [], ['使い方']]);
+  w.settings = settings;
+  w.remote = { '1g-5goUi7qf7z4THuJ1zBrpaj8OCjtgd5FdGavXqmCck': { getSheetByName: n => (n === '設定' ? settings : null) } };
+  // main：4〜8行目。C・D、M・N・O、S（フラグ）、X（保存済み）
+  const src = w.src;
+  src.maxCols = 23;   // X列はまだ無い
+  const set = (r, flag, mno) => { src.set(r, 19, flag); [13, 14, 15].forEach((c, i) => src.set(r, c, mno[i])); };
+  set(4, '継続-請有', ['2026/11/10', '2026/11/30', 300000]);
+  set(5, '完工', ['2026/11/12', '2026/11/30', 150000]);
+  set(6, '', ['', '', '']);
+  set(7, '中止', ['', '', '']);
+  set(8, '未施工', ['', '', '']);
+  src.bgs['5,2'] = '#d9d9d9';   // 完工の行はグレー
+  w.ss.getName = () => '工事インデックス_main'; w.ss.getId = () => 'MAIN';
+  w.copies = [];
+  w.driveFile = id => (id === 'MAIN' ? { makeCopy: (name, folder) => { w.copies.push([name, folder.name]); makeFile(name, folder); } } : id === 'BOOK' ? { moveTo: f => { w.book.movedTo = f.name; makeFile(w.book.name, f); } } : null);
+  w.create = name => { const book = { name, sheets: [new Sheet('シート1', [])], getId: () => 'BOOK', getSheets: () => book.sheets, deleteSheet: sh => { book.sheets = book.sheets.filter(x => x !== sh); } }; w.book = book; return book; };
+  return w;
+}
+
+test('画面：最初は今日の先月。保存先・名前・行数（空欄・チェック済みは保存しない）', () => {
+  const w = archiveWorld(); const { gas } = load(w);
+  const d = gas.archiveDialogData();
+  const now = new Date(); const pm = now.getMonth() === 0 ? `${now.getFullYear() - 1}-12` : `${now.getFullYear()}-${now.getMonth()}`;
+  assert.strictEqual(d.selected, pm, '今日の先月が選ばれていない');
+  assert.ok(d.options.some(o => o.value === d.selected), 'プルダウンに先月が無い');
+  w.src.maxCols = 24; w.src.set(7, 24, true);   // 中止の行は前の月に保存済み
+  const p = gas.archivePlan('2026-11');
+  assert.deepStrictEqual([p.name, p.folder, p.carry, p.done, p.checked, p.blank, p.exists], ['工事インデックス　2026年11月', '2026年 工事インデックス', 2, 1, 1, 1, true]);
+});
+
+test('保存：新しいファイルは保存する行と A〜P 列だけ。main は継続の M・N・O を空に、完工に X のチェック。控えと旧版は 900_Old_version', () => {
+  const w = archiveWorld(); const { gas } = load(w);
+  const msg = gas.archiveRun('2026-11');
+  // 新しいファイル
+  const book = w.book;
+  assert.strictEqual(book.name, '工事インデックス　2026年11月');
+  assert.strictEqual(book.sheets.length, 1);
+  const a = book.sheets[0];
+  assert.strictEqual(a.name, '工事Index');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.cells.slice(3, 7).map(r => r[10]))), ['10月の工事1', '10月の工事2', 'テスト', '11月の工事2'], '保存する行（6行目の 11月の工事1 はフラグ空欄なので除く）');
+  assert.strictEqual(a.getLastRow(), 3 + 4, '保存する行は 継続・完工・中止・未施工 の4行（空欄の6行目は除く）');
+  assert.strictEqual(a.getMaxColumns(), 16, 'A〜P 列だけ');
+  assert.strictEqual(a.get(4, 15), 300000, '保存するファイルには請求金額を残す');
+  assert.strictEqual(a.get(4, 1), '', 'A列の印は消す');
+  assert.strictEqual(a.cf, 0, '条件付き書式は消す');
+  assert.strictEqual(a.bgs['4,2'], '#c9daf8', '偶数行はしま模様の色を残す');
+  assert.strictEqual(a.bgs['5,2'], '#d9d9d9', 'グレーの行はそのまま');
+  assert.strictEqual(book.movedTo, '2026年 工事インデックス');
+  // main
+  const m = w.src;
+  assert.deepStrictEqual([13, 14, 15].map(c => m.get(4, c)), ['', '', ''], '継続の M・N・O を空に');
+  assert.deepStrictEqual([13, 14, 15].map(c => m.get(5, c)), ['2026/11/12', '2026/11/30', 150000], '完工の行は M・N・O を残す');
+  assert.deepStrictEqual([m.get(5, 24), m.get(7, 24), m.get(4, 24), m.get(6, 24)], [true, true, '', ''], 'X列は完工・中止だけ');
+  assert.strictEqual(m.get(1, 24), '保存済み');
+  assert.strictEqual(m.getMaxColumns(), 24, 'X列を足した');
+  // 控え・旧版
+  const old = w.y2026.folders.find(f => f.name === '900_Old_version');
+  assert.ok(old, '900_Old_version を作る');
+  assert.ok(old.files.some(f => /控え（2026年11月保存前/.test(f.name)), 'main の控え');
+  assert.ok(old.files.some(f => f.name === '工事インデックス　2026年11月（旧 20261201-0900）'), '同じ名前の古いファイルを移す');
+  assert.strictEqual(w.y2026.files.filter(f => f.name === '工事インデックス　2026年11月').length, 1, '新しいファイルは1つだけ');
+  assert.match(msg, /保存した行：4行/);
+  // 2回目：X列にチェック済みの完工・中止は保存しない
+  gas.archiveRun('2026-12');
+  assert.strictEqual(w.book.sheets[0].getLastRow(), 3 + 2, '2回目は継続・未施工の2行だけ');
+});
+
+test('2028年など設定に無い年は「2028年・2029年工事インデックス ＞ 2028年 工事インデックス」を作り、設定シートに足す', () => {
+  const w = archiveWorld(); const { gas } = load(w);
+  gas.archiveRun('2028-1');
+  assert.deepStrictEqual(w.created.slice(0, 2), ['2028年・2029年工事インデックス', '2028年 工事インデックス']);
+  const added = w.settings.cells.find(r => r[0] === 2028);
+  assert.ok(added && /folders\//.test(added[2]), '設定シートに追加されていない');
+  assert.strictEqual(w.book.movedTo, '2028年 工事インデックス');
+});
+
+test('保存する行が無いときは、何も変えずに止める', () => {
+  const w = archiveWorld(); [4, 5, 7, 8].forEach(r => w.src.set(r, 19, '')); const { gas } = load(w);
+  assert.throws(() => gas.archiveRun('2026-11'), /保存する行がありません/);
+  assert.strictEqual(w.src.get(4, 15), 300000, 'main を変えた');
+  assert.strictEqual(w.copies.length, 0, '控えを作った');
 });
 
 let failed = 0;

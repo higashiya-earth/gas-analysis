@@ -33,7 +33,7 @@ const DEFAULT_ROW_HEIGHT = 21;
 
 // フラグ（S列）と行の書式
 const FLAG_COL = 19;                 // S列
-const SITE_HIDDEN_COLS = [FLAG_COL, 22, 23];   // サイト表示に出さない列：S（フラグ）・V（請求金額）・W（今期累計）
+const SITE_HIDDEN_COLS = [FLAG_COL, 22, 23, 24];   // サイト表示に出さない列：S（フラグ）・V（請求金額）・W（今期累計）・X（保存済み）
 const FLAG_FIRST_ROW = 4;            // データは4行目から
 const FORMAT_FIRST_COL = 2;          // B列
 const FORMAT_LAST_COL = 16;          // P列
@@ -62,6 +62,7 @@ function onOpen() {
     .addItem('フラグの書式をすべて付け直す', 'menuApplyAllFlags')
     .addSeparator()
     .addItem('請求金額更新', 'menuBillingUpdate')
+    .addItem('過去インデックス保存', 'menuArchive')
     .addToUi();
 }
 
@@ -558,4 +559,268 @@ run.onclick=function(){run.disabled=true;sel.disabled=true;plan.textContent='計
 google.script.run.withSuccessHandler(function(d){
   d.options.forEach(function(o){var op=document.createElement('option');op.value=o.value;op.textContent=o.label;if(o.value===d.selected)op.selected=true;sel.appendChild(op);});
   load();}).withFailureHandler(fail).billingDialogData();
+</script></body></html>`;
+
+
+// ===== 過去インデックス保存：当月分を月ファイルとして年のフォルダーに保管 =====
+//
+// メニュー「サブメニュー ＞ 過去インデックス保存」→ 画面で何月分かを選ぶ（最初は今日の先月）→「保存する」
+//  保存する行（新しいファイルへ）：
+//    未施工・継続-請無・継続-請有・完工繰越 … 保存し、main の M・N・O 列（完了日・請求日・請求金額）を空にする（翌月用）
+//    完工・中止・重複                       … 保存し、main の X列（保存済み）にチェック
+//  保存しない行：X列にチェック済みの行、フラグが空欄の行、一覧に無いフラグの行
+//  新しいファイル：「工事インデックス　YYYY年M月」（Google スプレッドシート、A〜P列）
+//  保存先：工事インデックス リンク一覧の「設定」シートの年のフォルダー。無ければ
+//          「YYYY年・YYYY+1年工事インデックス ＞ YYYY年 工事インデックス」を作り、設定シートにも足す
+//  安全策：保存前に main の控えを年のフォルダーの「900_Old_version」に作る。同じ名前のファイルがあれば、そこへ移す
+
+const ARCHIVE_NAME_HEAD = '工事インデックス　';   // 全角スペース
+const ARCHIVE_LAST_COL = 16;                       // P列まで保存
+const SAVED_COL = 24;                              // X列：保存済み（チェック）
+const SAVED_TITLE = '保存済み';
+const OLD_FOLDER_NAME = '900_Old_version';
+const LINKS_SETTINGS_SHEET = '設定';
+const CARRY_FLAGS = ['未施工', '継続-請無', '継続-請有', '完工繰越'];
+const DONE_FLAGS = ['完工', '中止', '重複'];
+const CLEAR_COLS = [13, 14, 15];                   // M 完了日・N 請求日・O 請求金額
+const STRIPE_COLOR = '#c9daf8';
+
+function menuArchive() {
+  const html = HtmlService.createHtmlOutput(ARCHIVE_DIALOG_HTML).setWidth(480).setHeight(430);
+  SpreadsheetApp.getUi().showModalDialog(html, '過去インデックス保存');
+}
+
+/** 画面を開いたとき：プルダウンと、最初に選ぶ月（今日の先月） */
+function archiveDialogData() {
+  const now = new Date();
+  let y = now.getFullYear(), m = now.getMonth();   // getMonth() は 0始まりなので、そのまま「先月」
+  if (m === 0) { m = 12; y--; }
+  return { options: billingOptions_(now), selected: ymKey_(y, m) };
+}
+
+/** 月を選んだとき：保存先・名前・行数 */
+function archivePlan(ym) {
+  const { y, m } = parseYm_(ym);
+  const rows = classifyRows_(mainSheet_());
+  const year = findYearFolder_(y, false);
+  const name = archiveName_(y, m);
+  let exists = false;
+  if (year.folder) {
+    const it = year.folder.getFilesByName(name);
+    exists = it.hasNext();
+  }
+  return {
+    name, folder: year.folder ? year.folder.getName() : `${y}年 工事インデックス（新しく作ります）`,
+    carry: rows.carry.length, done: rows.done.length, checked: rows.checked.length, blank: rows.blank.length, other: rows.other.length, exists
+  };
+}
+
+/** 「保存する」 */
+function archiveRun(ym) {
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(30000)) throw new Error('別の処理が動いています。少し待ってからもう一度押してください。');
+  try {
+    const r = archive_(ym);
+    const lines = [`「${r.name}」を保存しました。`, `保存先：${r.folder}`,
+      `保存した行：${r.saved}行（継続など ${r.carry}行・完工など ${r.done}行）`,
+      `main：M・N・O列を空にした行 ${r.carry}行／X列にチェックした行 ${r.done}行`,
+      `main の控え：${OLD_FOLDER_NAME} に「${r.backup}」`];
+    if (r.movedOld) lines.push(`同じ名前の古いファイルは ${OLD_FOLDER_NAME} へ移しました`);
+    if (r.createdFolder) lines.push(`フォルダーを新しく作り、リンク一覧の設定シートに追加しました`);
+    lines.push('', 'ポータルには、リンク一覧の次の更新（毎朝5時台、または「今すぐ更新」）で表示されます。', '必要なら続けて「請求金額更新」で翌月を計算してください。');
+    return lines.join('\n');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 保存の本体 */
+function archive_(ym) {
+  const { y, m } = parseYm_(ym);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = mainSheet_();
+  const rows = classifyRows_(sheet);
+  const keep = rows.carry.concat(rows.done).sort((a, b) => a - b);
+  if (!keep.length) throw new Error('保存する行がありません（フラグが入っていて、X列にチェックの無い行が対象です）');
+  ensureSavedColumn_(sheet);   // X列「保存済み」が無ければ作る（列を右に足すだけなので、行の位置は変わらない）
+
+  // 1. 保存先（無ければ作る）と、古い版の置き場
+  const year = findYearFolder_(y, true);
+  const oldFolder = childFolder_(year.folder, OLD_FOLDER_NAME, true);
+  const name = archiveName_(y, m);
+
+  // 2. main の控え（やり直し用）
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd-HHmm');
+  const backup = `${ss.getName()}　控え（${y}年${m}月保存前 ${stamp}）`;
+  DriveApp.getFileById(ss.getId()).makeCopy(backup, oldFolder);
+
+  // 3. 同じ名前のファイルがあれば古い版の置き場へ
+  let movedOld = false;
+  const same = year.folder.getFilesByName(name);
+  while (same.hasNext()) {
+    const f = same.next();
+    f.setName(`${name}（旧 ${stamp}）`);
+    f.moveTo(oldFolder);
+    movedOld = true;
+  }
+
+  // 4. 新しいファイル：工事Index を書式・リンクごと写し、保存する行と A〜P 列だけにする
+  const book = SpreadsheetApp.create(name);
+  const copy = sheet.copyTo(book).setName(SOURCE_SHEET);
+  book.getSheets().filter(s => s.getSheetId() !== copy.getSheetId()).forEach(s => book.deleteSheet(s));
+  trimArchiveSheet_(copy, keep);
+  DriveApp.getFileById(book.getId()).moveTo(year.folder);
+
+  // 5. main を翌月用に（新しいファイルができてから変える）
+  rows.carry.forEach(r => CLEAR_COLS.forEach(c => sheet.getRange(r, c).clearContent()));
+  rows.done.forEach(r => sheet.getRange(r, SAVED_COL).setValue(true));
+
+  return { name, folder: year.folder.getName(), saved: keep.length, carry: rows.carry.length, done: rows.done.length,
+    backup, movedOld, createdFolder: year.created };
+}
+
+/** 写したシートを、保存する行と A〜P 列だけにする。しま模様は条件付き書式をセルの色に置き換えてから消す */
+function trimArchiveSheet_(copy, keepRows) {
+  const last = copy.getLastRow();
+  // A列の ★・× とプルダウンは消す
+  if (last >= FLAG_FIRST_ROW) copy.getRange(FLAG_FIRST_ROW, MARK_COL, last - FLAG_FIRST_ROW + 1, 1).clearContent().clearDataValidations();
+  // 保存しない行を下から消す
+  for (let r = last; r >= FLAG_FIRST_ROW; r--) {
+    if (keepRows.indexOf(r) >= 0) continue;
+    let top = r;
+    while (top - 1 >= FLAG_FIRST_ROW && keepRows.indexOf(top - 1) < 0) top--;
+    copy.deleteRows(top, r - top + 1);
+    r = top;
+  }
+  // 残った行で、しま模様（偶数行の水色）をセルの色として残す。色の付いた行（水色のブロック・グレー）はそのまま
+  const end = FLAG_FIRST_ROW + keepRows.length - 1;
+  const width = ARCHIVE_LAST_COL - FORMAT_FIRST_COL + 1;
+  for (let r = FLAG_FIRST_ROW; r <= end; r++) {
+    if (r % 2 !== 0) continue;
+    if (!normalizeColor_(copy.getRange(r, FORMAT_FIRST_COL).getBackground())) copy.getRange(r, FORMAT_FIRST_COL, 1, width).setBackground(STRIPE_COLOR);
+  }
+  copy.clearConditionalFormatRules();
+  // Q列から右を消す（S フラグ・V・W・X など）
+  const filter = copy.getFilter && copy.getFilter();
+  if (filter) filter.remove();
+  const maxCols = copy.getMaxColumns();
+  if (maxCols > ARCHIVE_LAST_COL) copy.deleteColumns(ARCHIVE_LAST_COL + 1, maxCols - ARCHIVE_LAST_COL);
+}
+
+/** main の行を振り分ける（行番号のリスト） */
+function classifyRows_(sheet) {
+  const out = { carry: [], done: [], checked: [], blank: [], other: [] };
+  const last = sheet.getLastRow();
+  if (last < FLAG_FIRST_ROW) return out;
+  const n = last - FLAG_FIRST_ROW + 1;
+  const flags = sheet.getRange(FLAG_FIRST_ROW, FLAG_COL, n, 1).getDisplayValues();
+  const saved = sheet.getMaxColumns() >= SAVED_COL ? sheet.getRange(FLAG_FIRST_ROW, SAVED_COL, n, 1).getValues() : [];
+  const data = sheet.getRange(FLAG_FIRST_ROW, FORMAT_FIRST_COL, n, width_()).getDisplayValues();
+  for (let i = 0; i < n; i++) {
+    const row = FLAG_FIRST_ROW + i;
+    if (data[i].every(v => String(v).trim() === '')) continue;   // 空行
+    const flag = String(flags[i][0]).trim();
+    const isSaved = saved[i] && (saved[i][0] === true || String(saved[i][0]).toUpperCase() === 'TRUE');
+    if (isSaved) out.checked.push(row);
+    else if (flag === '') out.blank.push(row);
+    else if (CARRY_FLAGS.indexOf(flag) >= 0) out.carry.push(row);
+    else if (DONE_FLAGS.indexOf(flag) >= 0) out.done.push(row);
+    else out.other.push(row);
+  }
+  return out;
+}
+function width_() { return ARCHIVE_LAST_COL - FORMAT_FIRST_COL + 1; }
+
+/** X列「保存済み」が無ければ作る（見出し・チェックボックス・フィルターの範囲） */
+function ensureSavedColumn_(sheet) {
+  if (sheet.getMaxColumns() < SAVED_COL) sheet.insertColumnsAfter(sheet.getMaxColumns(), SAVED_COL - sheet.getMaxColumns());
+  const head = sheet.getRange(1, SAVED_COL);
+  if (String(head.getDisplayValue()).trim() === SAVED_TITLE) return;
+  sheet.getRange(1, SAVED_COL - 1, 3, 1).copyTo(sheet.getRange(1, SAVED_COL, 3, 1), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  head.setValue(SAVED_TITLE);
+  const rule = SpreadsheetApp.newDataValidation().requireCheckbox().build();
+  sheet.getRange(FLAG_FIRST_ROW, SAVED_COL, sheet.getMaxRows() - FLAG_FIRST_ROW + 1, 1).setDataValidation(rule);
+  const filter = sheet.getFilter();
+  if (filter && filter.getRange().getLastColumn() < SAVED_COL) {
+    const r = filter.getRange();
+    filter.remove();
+    sheet.getRange(r.getRow(), 1, r.getNumRows(), SAVED_COL).createFilter();
+  }
+}
+
+/** 年のフォルダー：リンク一覧の設定シートから探す。create なら無いときに作って設定シートに足す */
+function findYearFolder_(y, create) {
+  const settings = SpreadsheetApp.openById(LINKS_SPREADSHEET_ID).getSheetByName(LINKS_SETTINGS_SHEET);
+  if (!settings) throw new Error(`工事インデックス リンク一覧に「${LINKS_SETTINGS_SHEET}」シートがありません`);
+  const rows = settings.getLastRow() >= 2 ? settings.getRange(2, 1, settings.getLastRow() - 1, 3).getDisplayValues() : [];
+  let known = null;
+  for (const r of rows) {
+    const yy = Number(String(r[0]).replace(/[^\d]/g, ''));
+    if (!yy) break;
+    const id = folderIdOfUrl_(r[2]);
+    if (!id || String(r[1]).trim() !== '') continue;   // 区分 R などは使わない
+    if (yy === y) return { folder: DriveApp.getFolderById(id), created: false };
+    known = known || id;
+  }
+  if (!create) return { folder: null, created: false };
+  if (!known) throw new Error(`設定シートに年のフォルダーが1つも無いため、${y}年のフォルダーの場所が決められません`);
+
+  // 既にある年のフォルダー → その親（2年ごとのフォルダー）→ その親（共有ドライブ）の下に作る
+  const root = DriveApp.getFolderById(known).getParents().next().getParents().next();
+  const g = y % 2 === 0 ? y : y - 1;
+  const group = childFolder_(root, `${g}年・${g + 1}年工事インデックス`, true);
+  const folder = childFolder_(group, `${y}年 工事インデックス`, true);
+  settings.appendRow([y, '', folder.getUrl(), `${ARCHIVE_NAME_HEAD}${y}年（過去インデックス保存で作成）`]);
+  return { folder, created: true };
+}
+
+function childFolder_(parent, name, create) {
+  const it = parent.getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  return create ? parent.createFolder(name) : null;
+}
+function folderIdOfUrl_(url) {
+  const t = String(url || '').trim();
+  const mt = t.match(/folders\/([-\w]{10,})/) || t.match(/[?&]id=([-\w]{10,})/) || t.match(/^([-\w]{10,})$/);
+  return mt ? mt[1] : '';
+}
+function archiveName_(y, m) { return `${ARCHIVE_NAME_HEAD}${y}年${m}月`; }
+function mainSheet_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SOURCE_SHEET);
+  if (!sheet) throw new Error(`シート「${SOURCE_SHEET}」がありません`);
+  return sheet;
+}
+
+const ARCHIVE_DIALOG_HTML = `<!DOCTYPE html><html><head><base target="_top"><style>
+body{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:13px;color:#1c2230;margin:12px}
+label{font-weight:bold}select{font-size:14px;padding:4px;margin-left:6px}
+.box{border:1px solid #d0d6e0;padding:8px 10px;margin-top:10px;min-height:170px;line-height:1.7}
+.ng{color:#b3261e;font-weight:bold}.warn{color:#b5531d}.sub{color:#5a6375}
+.btns{margin-top:12px;text-align:right}button{font-size:13px;padding:5px 14px;margin-left:6px}
+#run{background:#1a66d9;color:#fff;border:0;border-radius:3px}#run:disabled{background:#9db8e8}
+pre{white-space:pre-wrap;font-family:inherit;margin:0}
+</style></head><body>
+<label for="ym">何月分</label><select id="ym"></select>
+<div class="box" id="plan">読み込み中…</div>
+<div class="btns"><button id="cancel" onclick="google.script.host.close()">キャンセル</button><button id="run" disabled>保存する</button></div>
+<script>
+var sel=document.getElementById('ym'),plan=document.getElementById('plan'),run=document.getElementById('run');
+function fail(e){plan.innerHTML='<span class="ng">'+String(e&&e.message||e)+'</span>';}
+function showPlan(p){
+  var h='<div>保存先：<b>'+p.folder+'</b></div><div>名前：<b>'+p.name+'</b></div>'
+   +'<div>保存する行：未施工・継続・完工繰越 <b>'+p.carry+'行</b>（main の M・N・O を空に）／完工・中止・重複 <b>'+p.done+'行</b>（main の X列にチェック）</div>'
+   +'<div class="sub">保存しない行：X列チェック済み '+p.checked+'行／フラグ空欄 '+p.blank+'行'+(p.other?'／一覧に無いフラグ '+p.other+'行':'')+'</div>';
+  if(p.exists)h+='<div class="warn">⚠ 同じ名前のファイルがあります。古い方は 900_Old_version へ移します</div>';
+  if(p.blank)h+='<div class="warn">フラグが空欄の行は保存されません。保存したい行はフラグを入れてから押してください</div>';
+  h+='<div class="sub">保存の前に、main の控えを 900_Old_version に作ります</div>';
+  plan.innerHTML=h;run.disabled=(p.carry+p.done)===0;
+}
+function load(){run.disabled=true;plan.textContent='読み込み中…';google.script.run.withSuccessHandler(showPlan).withFailureHandler(fail).archivePlan(sel.value);}
+sel.onchange=load;
+run.onclick=function(){run.disabled=true;sel.disabled=true;plan.textContent='保存中…（1分ほどかかることがあります）';
+  google.script.run.withSuccessHandler(function(t){plan.innerHTML='<pre>'+t+'</pre>';document.getElementById('cancel').textContent='閉じる';})
+  .withFailureHandler(function(e){fail(e);sel.disabled=false;}).archiveRun(sel.value);};
+google.script.run.withSuccessHandler(function(d){
+  d.options.forEach(function(o){var op=document.createElement('option');op.value=o.value;op.textContent=o.label;if(o.value===d.selected)op.selected=true;sel.appendChild(op);});
+  load();}).withFailureHandler(fail).archiveDialogData();
 </script></body></html>`;

@@ -55,11 +55,13 @@ const FLAG_STYLES = {
 
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu('サイト表示')
-    .addItem('今すぐ更新', 'menuUpdateSite')
-    .addItem('自動更新を設定（最初に1回）', 'setupSiteTrigger')
+    .createMenu('サブメニュー')
+    .addItem('ポータル即時更新', 'menuUpdateSite')
+    .addItem('ポータル自動更新設定', 'setupSiteTrigger')
     .addSeparator()
     .addItem('フラグの書式をすべて付け直す', 'menuApplyAllFlags')
+    .addSeparator()
+    .addItem('請求金額更新', 'menuBillingUpdate')
     .addToUi();
 }
 
@@ -314,3 +316,246 @@ function sameRuns_(values) {
   });
   return runs;
 }
+
+
+// ===== 請求金額更新：V列（請求金額）・W列（今期累計） =====
+//
+// メニュー「サブメニュー ＞ 請求金額更新」→ 画面で集計月（今作業している月）を選ぶ →「計算する」
+//  V列：その行の O列（請求金額）に数値があれば写す
+//  W列：C列（指示書No）＋D列（連番）が同じ行の請求金額を、期首（7月）〜先月の月ファイルと、今月分の O列で合計する
+//  期は7月〜翌年6月（27期＝2026年7月〜2027年6月）
+//  月ファイルは「工事インデックス リンク一覧」の URL一覧から年・月で探す（Excel は一時的にスプレッドシートに変換して読む）
+//  ※ Apps Script の「サービス」に Drive API を追加しておくこと
+
+const LINKS_SPREADSHEET_ID = '1g-5goUi7qf7z4THuJ1zBrpaj8OCjtgd5FdGavXqmCck';   // 工事インデックス リンク一覧
+const LINKS_LIST_SHEET = 'URL一覧';
+const BILL_NO_COL = 3;          // C列：指示書No
+const BILL_SEQ_COL = 4;         // D列：連番
+const BILL_AMOUNT_COL = 15;     // O列：請求金額
+const BILL_OUT_COL = 22;        // V列：請求金額（ここから2列：V・W）
+const TERM_START_MONTH = 7;     // 期首の月
+const BILL_LAST_KEY = 'BILLING_LAST_MONTH';
+const BILL_CACHE_HEAD = 'BILLING_CACHE_';
+
+function menuBillingUpdate() {
+  const html = HtmlService.createHtmlOutput(BILLING_DIALOG_HTML).setWidth(460).setHeight(400);
+  SpreadsheetApp.getUi().showModalDialog(html, '請求金額更新');
+}
+
+/** 画面を開いたとき：プルダウンの中身と、最初に選んでおく月 */
+function billingDialogData() {
+  const options = billingOptions_(new Date());
+  const last = PropertiesService.getDocumentProperties().getProperty(BILL_LAST_KEY);
+  const now = new Date();
+  const today = ymKey_(now.getFullYear(), now.getMonth() + 1);
+  const selected = options.some(o => o.value === last) ? last : today;
+  return { options, selected };
+}
+
+/** 月を選んだとき：期と、足す月ファイルの一覧 */
+function billingPlan(ym) {
+  const { y, m } = parseYm_(ym);
+  const index = monthFileIndex_();
+  const months = previousMonthsInTerm_(y, m).map(p => {
+    const f = index[ymKey_(p.y, p.m)];
+    return { label: `${p.y}年${p.m}月`, found: !!f, name: f ? f.name : '' };
+  });
+  const ts = termStartYear_(y, m);
+  return { ki: termNumber_(y, m), term: `${ts}年7月〜${ts + 1}年6月`, current: `${y}年${m}月`, months };
+}
+
+/** 「計算する」：V列・W列を書く */
+function billingRun(ym) {
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(30000)) throw new Error('別の処理が動いています。少し待ってからもう一度押してください。');
+  try {
+    const r = billingUpdate_(ym);
+    PropertiesService.getDocumentProperties().setProperty(BILL_LAST_KEY, ym);
+    const lines = [`${r.current}（${r.ki}期）で計算しました。`, `V列・W列を書いた行：${r.rows}行`, `足した月ファイル：${r.used.length ? r.used.join('・') : 'なし（今月分だけ）'}`];
+    if (r.missing.length) lines.push(`見つからなかった月：${r.missing.join('・')}（0円として計算）`);
+    return lines.join('\n');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 計算の本体 */
+function billingUpdate_(ym) {
+  const { y, m } = parseYm_(ym);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SOURCE_SHEET);
+  if (!sheet) throw new Error(`シート「${SOURCE_SHEET}」がありません`);
+
+  // 期首〜先月の月ファイルを読み、工事ごとの請求金額を足す
+  const index = monthFileIndex_();
+  const prev = {}, used = [], missing = [];
+  previousMonthsInTerm_(y, m).forEach(p => {
+    const f = index[ymKey_(p.y, p.m)];
+    if (!f) { missing.push(`${p.y}年${p.m}月`); return; }
+    const sums = monthFileSums_(f.id);
+    Object.keys(sums).forEach(k => { prev[k] = (prev[k] || 0) + sums[k]; });
+    used.push(`${p.y}年${p.m}月`);
+  });
+
+  // main の各行：V＝今月の請求金額、W＝前の月まで＋今月
+  const last = sheet.getLastRow();
+  let rows = 0;
+  if (last >= FLAG_FIRST_ROW) {
+    const n = last - FLAG_FIRST_ROW + 1;
+    const ids = sheet.getRange(FLAG_FIRST_ROW, BILL_NO_COL, n, 2).getDisplayValues();
+    const amounts = sheet.getRange(FLAG_FIRST_ROW, BILL_AMOUNT_COL, n, 1).getValues();
+    const out = ids.map((r, i) => {
+      const now = amountOf_(amounts[i][0]);
+      const key = billKey_(r[0], r[1]);
+      const before = key ? (prev[key] || 0) : 0;
+      if (now !== null || before) rows++;
+      return [now === null ? '' : now, key && (now !== null || before) ? before + (now || 0) : ''];
+    });
+    sheet.getRange(FLAG_FIRST_ROW, BILL_OUT_COL, n, 2).setValues(out);
+  }
+  return { current: `${y}年${m}月`, ki: termNumber_(y, m), rows, used, missing };
+}
+
+/** 月ファイル1つを読み、工事（指示書No＋連番）ごとの請求金額の合計を返す。更新されていなければ前回の結果を使う */
+function monthFileSums_(fileId) {
+  const file = DriveApp.getFileById(fileId);
+  const updated = file.getLastUpdated().getTime();
+  const props = PropertiesService.getDocumentProperties();
+  const cacheKey = BILL_CACHE_HEAD + fileId;
+  try {
+    const cached = JSON.parse(props.getProperty(cacheKey) || 'null');
+    if (cached && cached.updated === updated) return cached.sums;
+  } catch (e) { /* 読めなければ読み直す */ }
+
+  let ss, tempId = null;
+  if (file.getMimeType() === MimeType.GOOGLE_SHEETS) {
+    ss = SpreadsheetApp.openById(fileId);
+  } else {
+    tempId = convertToSheet_(fileId);
+    ss = SpreadsheetApp.openById(tempId);
+  }
+  try {
+    const sheet = ss.getSheetByName(SOURCE_SHEET) || ss.getSheets()[0];
+    const values = sheet.getDataRange().getDisplayValues();
+    let head = values.findIndex(r => String(r[BILL_NO_COL - 1]).indexOf('指示書') >= 0);
+    if (head < 0) head = 0;
+    const sums = {};
+    values.slice(head + 1).forEach(r => {
+      const key = billKey_(r[BILL_NO_COL - 1], r[BILL_SEQ_COL - 1]);
+      const a = amountOf_(r[BILL_AMOUNT_COL - 1]);
+      if (key && a !== null) sums[key] = (sums[key] || 0) + a;
+    });
+    try { props.setProperty(cacheKey, JSON.stringify({ updated, sums })); } catch (e) { /* 覚えられなくても計算は続ける */ }
+    return sums;
+  } finally {
+    if (tempId) DriveApp.getFileById(tempId).setTrashed(true);   // 変換した一時ファイルは消す
+  }
+}
+
+/** Excel をスプレッドシートに変換した一時ファイルをマイドライブに作り、その ID を返す（Drive API が必要） */
+function convertToSheet_(fileId) {
+  if (typeof Drive === 'undefined') {
+    throw new Error('月ファイル（Excel）を読むには、Apps Script の「サービス」に Drive API を追加してください。');
+  }
+  const name = '一時_請求金額集計';
+  const isV3 = typeof Drive.Files.create === 'function';
+  const meta = isV3 ? { name, mimeType: MimeType.GOOGLE_SHEETS, parents: ['root'] }
+    : { title: name, mimeType: MimeType.GOOGLE_SHEETS, parents: [{ id: 'root' }] };
+  return Drive.Files.copy(meta, fileId, { supportsAllDrives: true }).id;
+}
+
+/** リンク一覧の URL一覧から「年-月 → 月ファイル」を作る。同じ年月が2行あれば下の行（R の版）を使う */
+function monthFileIndex_() {
+  const sheet = SpreadsheetApp.openById(LINKS_SPREADSHEET_ID).getSheetByName(LINKS_LIST_SHEET);
+  if (!sheet) throw new Error(`工事インデックス リンク一覧に「${LINKS_LIST_SHEET}」シートがありません`);
+  const last = sheet.getLastRow();
+  const index = {};
+  if (last < 2) return index;
+  sheet.getRange(2, 2, last - 1, 5).getDisplayValues().forEach(r => {   // B 年・C 月・D ファイル名・E 区分・F URL
+    const y = Number(r[0]), m = Number(r[1]);
+    const id = (String(r[4]).match(/\/d\/([-\w]{10,})/) || [])[1];
+    if (y && m && id) index[ymKey_(y, m)] = { id, name: r[2] };
+  });
+  return index;
+}
+
+/** プルダウン：前の期の7月〜今の期の6月（24か月）。年が進むと自動で進む */
+function billingOptions_(today) {
+  const start = termStartYear_(today.getFullYear(), today.getMonth() + 1) - 1;
+  const list = [];
+  for (let i = 0; i < 24; i++) {
+    const y = start + Math.floor((TERM_START_MONTH - 1 + i) / 12);
+    const m = (TERM_START_MONTH - 1 + i) % 12 + 1;
+    list.push({ value: ymKey_(y, m), label: `${y}年${m}月（${termNumber_(y, m)}期）` });
+  }
+  return list;
+}
+
+/** 集計月の期首〜先月 */
+function previousMonthsInTerm_(y, m) {
+  const out = [];
+  let yy = termStartYear_(y, m), mm = TERM_START_MONTH;
+  while (!(yy === y && mm === m)) {
+    out.push({ y: yy, m: mm });
+    mm++;
+    if (mm > 12) { mm = 1; yy++; }
+  }
+  return out;
+}
+
+function termStartYear_(y, m) { return m >= TERM_START_MONTH ? y : y - 1; }
+function termNumber_(y, m) { return termStartYear_(y, m) + 1 - 2000; }   // 2026年7月〜2027年6月＝27期
+function ymKey_(y, m) { return `${y}-${m}`; }
+function parseYm_(ym) {
+  const mt = String(ym).match(/^(\d{4})-(\d{1,2})$/);
+  if (!mt) throw new Error(`集計月「${ym}」が読めません`);
+  return { y: Number(mt[1]), m: Number(mt[2]) };
+}
+
+/** 工事の見分け：指示書No（空白を除く）＋連番（数字として。056 と 56 は同じ） */
+function billKey_(no, seq) {
+  const n = String(no || '').replace(/[\s　]/g, '');
+  if (!/^\d+$/.test(n)) return '';
+  const d = String(seq || '').replace(/[^\d]/g, '');
+  return `${n}-${d === '' ? '' : Number(d)}`;
+}
+
+/** 金額：数値か「1,234」「¥1,234」を数値に。それ以外（空欄・文字）は null */
+function amountOf_(v) {
+  if (typeof v === 'number') return v;
+  const t = String(v || '').replace(/[,，¥￥円\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+
+const BILLING_DIALOG_HTML = `<!DOCTYPE html><html><head><base target="_top"><style>
+body{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:13px;color:#1c2230;margin:12px}
+label{font-weight:bold}select{font-size:14px;padding:4px;margin-left:6px}
+.box{border:1px solid #d0d6e0;padding:8px 10px;margin-top:10px;min-height:120px;line-height:1.6}
+.ok{color:#2c7a4b}.ng{color:#b3261e;font-weight:bold}.sub{color:#5a6375}
+.btns{margin-top:12px;text-align:right}button{font-size:13px;padding:5px 14px;margin-left:6px}
+#run{background:#1a66d9;color:#fff;border:0;border-radius:3px}#run:disabled{background:#9db8e8}
+pre{white-space:pre-wrap;font-family:inherit;margin:0}
+.mo{white-space:nowrap;display:inline-block;margin-right:8px}
+</style></head><body>
+<label for="ym">集計月（今作業している月）</label><select id="ym"></select>
+<div class="box" id="plan">読み込み中…</div>
+<div class="btns"><button id="cancel" onclick="google.script.host.close()">キャンセル</button><button id="run" disabled>計算する</button></div>
+<script>
+var sel=document.getElementById('ym'),plan=document.getElementById('plan'),run=document.getElementById('run');
+function fail(e){plan.innerHTML='<span class="ng">'+String(e&&e.message||e)+'</span>';}
+function showPlan(p){
+  var h='<div>期：<b>'+p.ki+'期</b>（'+p.term+'）</div><div>足す月ファイル：';
+  if(!p.months.length){h+='なし';}
+  p.months.forEach(function(x){h+=(x.found?'<span class="ok mo">'+x.label+' ✓</span>':'<span class="ng mo">'+x.label+' ✗</span>')+' ';});
+  h+='</div><div>今月分：工事インデックス_main の O列（'+p.current+'）</div>';
+  if(p.months.some(function(x){return !x.found;}))h+='<div class="ng">✗ の月はファイルが見つかりません（0円として計算します）</div>';
+  plan.innerHTML=h;run.disabled=false;
+}
+function load(){run.disabled=true;plan.textContent='読み込み中…';google.script.run.withSuccessHandler(showPlan).withFailureHandler(fail).billingPlan(sel.value);}
+sel.onchange=load;
+run.onclick=function(){run.disabled=true;sel.disabled=true;plan.textContent='計算中…（月ファイルの数によって1分ほどかかります）';
+  google.script.run.withSuccessHandler(function(t){plan.innerHTML='<pre>'+t+'</pre>';document.getElementById('cancel').textContent='閉じる';})
+  .withFailureHandler(function(e){fail(e);sel.disabled=false;}).billingRun(sel.value);};
+google.script.run.withSuccessHandler(function(d){
+  d.options.forEach(function(o){var op=document.createElement('option');op.value=o.value;op.textContent=o.label;if(o.value===d.selected)op.selected=true;sel.appendChild(op);});
+  load();}).withFailureHandler(fail).billingDialogData();
+</script></body></html>`;

@@ -40,6 +40,8 @@ class Sheet {
     return {
       getNotes: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.notes[`${r + i},${c + j}`] || '')),
       setNote(v) { if (v) s.notes[`${r},${c}`] = v; else delete s.notes[`${r},${c}`]; return this; },
+      getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.get(r + i, c + j))),
+      setValues(v) { v.forEach((row, i) => row.forEach((x, j) => s.set(r + i, c + j, x))); return this; },
       getBackgrounds: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.bgs[`${r + i},${c + j}`] || '#ffffff')),
       getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(s.get(r + i, c + j)))),
       breakApart() { return this; }, clearDataValidations() { return this; },
@@ -76,17 +78,26 @@ function world() {
 }
 
 function load(w) {
-  const alerts = [], triggers = [];
+  const alerts = [], triggers = [], menus = [], dialogs = [], copies = [], trashed = [], props = w.props || (w.props = {});
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS' },
-      getUi: () => ({ alert: m => alerts.push(m), createMenu: () => ({ addItem() { return this; }, addToUi() {} }) }) },
+      getUi: () => ({ alert: m => alerts.push(m), showModalDialog: (h, t) => dialogs.push(t),
+        createMenu: name => { const mn = { addItem(l, f) { menus.push([name, l, f]); return mn; }, addSeparator() { return mn; }, addToUi() {} }; return mn; } }),
+      openById: id => { const f = (w.remote || {})[id]; if (!f) throw new Error('no file ' + id); return f; } },
+    HtmlService: { createHtmlOutput: h => ({ setWidth() { return this; }, setHeight() { return this; }, html: h }) },
+    PropertiesService: { getDocumentProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
+    MimeType: { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' },
+    DriveApp: { getFileById: id => { const f = (w.driveFiles || {})[id]; if (!f) throw new Error('no drive file ' + id);
+      return { getLastUpdated: () => new Date(f.updated), getMimeType: () => f.mime, setTrashed: t => { f.trashed = t; trashed.push(id); } }; } },
+    Drive: w.noDriveApi ? undefined : { Files: { create() {}, copy: (meta, id) => { copies.push([id, meta]); const tid = 'tmp-' + id;
+      w.remote[tid] = w.remote[id]; w.driveFiles[tid] = { updated: 0, mime: meta.mimeType }; return { id: tid }; } } },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ScriptApp: { getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
       newTrigger: fn => { const b = { timeBased: () => b, everyHours: () => b, create: () => triggers.push({ getHandlerFunction: () => fn }) }; return b; } }
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'site_display.gs'), 'utf8'), ctx);
-  return { gas: ctx, alerts, triggers };
+  return { gas: ctx, alerts, triggers, menus, dialogs, copies, trashed, props };
 }
 
 const tests = [];
@@ -230,6 +241,95 @@ test('サイト表示にはフラグ列（S列）を出さない（中身・メ�
   assert.strictEqual(w.src.get(6, 22), 150000, '元の請求金額を消した');
   assert.strictEqual(w.src.get(6, 19), '完工');
   assert.strictEqual(w.src.isColumnHiddenByUser(19), false);
+});
+
+// ===== 請求金額更新（V列・W列） =====
+
+// 月ファイル（Excel を変換して読む想定）：C 指示書No・D 連番・O 請求金額
+function monthBook(rows) {
+  const head = ['F', '日付', '指示書No', '', '担当者', '', '', '', '', '', '工事名', '', '', '', '請求金額'];
+  const sh = new Sheet('工事Index', [head].concat(rows.map(([no, seq, amt]) => ['', '2026/07/01', no, seq, '', '', '', '', '', '', '工事', '', '', '', amt])));
+  sh.getDataRange = () => sh.getRange(1, 1, sh.cells.length, 16);
+  return { getSheetByName: n => (n === '工事Index' ? sh : null), getSheets: () => [sh] };
+}
+function billingWorld() {
+  const w = world();
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  // main：4行目〜（C・D・O）
+  const set = (r, no, seq, amt) => { w.src.set(r, 3, no); w.src.set(r, 4, seq); w.src.set(r, 15, amt); };
+  set(4, '2512508', '056', '');           // 7月・8月に請求、今月はなし
+  set(5, '2600009', '071', 200000);       // 今月だけ請求
+  set(6, '2603603', '016', '30,000');     // 7月・8月・今月
+  set(7, '', '', '');                     // 番号なし（テスト行）
+  set(8, '2612505', '4', '');             // 7月に「004」で請求（056/56 と同じ扱いの確認）
+  w.src.maxCols = 23;
+  const links = new Sheet('URL一覧', [['キー', '年', '月', 'ファイル名', '区分', 'URL'],
+    ['', 2026, 7, '工事インデックス　2026年7月', '', 'https://docs.google.com/spreadsheets/d/F07aaaaaaaaaa/edit'],
+    ['', 2026, 8, '工事インデックス　2026年8月', '', 'https://docs.google.com/spreadsheets/d/F08aaaaaaaaaa/edit'],
+    ['', 2026, 9, '工事インデックス　2026年9月', '', 'https://docs.google.com/spreadsheets/d/F09aaaaaaaaaa/edit'],
+    ['', 2026, 11, '工事インデックス　2026年11月', '', 'https://docs.google.com/spreadsheets/d/F11aaaaaaaaaa/edit']]);
+  w.remote = {
+    '1g-5goUi7qf7z4THuJ1zBrpaj8OCjtgd5FdGavXqmCck': { getSheetByName: n => (n === 'URL一覧' ? links : null) },
+    F07aaaaaaaaaa: monthBook([['2512508', '056', '1,304,494'], ['2603603', '016', '47,000'], ['2612505', '004', '200,000'], ['2620507', '004', '']]),
+    F08aaaaaaaaaa: monthBook([['2512508', '056', '557,910'], ['2603603', '016', '30,000'], ['2612505', '004', '']]),
+    F09aaaaaaaaaa: monthBook([['2512508', '056', '']]),
+    F11aaaaaaaaaa: monthBook([['2600009', '071', '999,999']])   // 11月ファイルは使わない（今月分は main の O列）
+  };
+  w.driveFiles = { F07aaaaaaaaaa: { updated: 1, mime: XLSX }, F08aaaaaaaaaa: { updated: 1, mime: XLSX }, F09aaaaaaaaaa: { updated: 1, mime: XLSX }, F11aaaaaaaaaa: { updated: 1, mime: XLSX } };
+  return w;
+}
+
+test('メニュー名：サブメニュー ＞ ポータル即時更新・ポータル自動更新設定・フラグの書式…・請求金額更新', () => {
+  const { gas, menus } = load(world());
+  gas.onOpen();
+  assert.deepStrictEqual(menus.map(m => m[0] + '>' + m[1]), ['サブメニュー>ポータル即時更新', 'サブメニュー>ポータル自動更新設定', 'サブメニュー>フラグの書式をすべて付け直す', 'サブメニュー>請求金額更新']);
+  assert.deepStrictEqual(menus.map(m => m[2]), ['menuUpdateSite', 'setupSiteTrigger', 'menuApplyAllFlags', 'menuBillingUpdate']);
+});
+
+test('プルダウン：前の期の7月〜今の期の6月。7月1日で1期分進む', () => {
+  const { gas } = load(world());
+  const r = d => { const o = gas.billingOptions_(new Date(d)); return [o.length, o[0].label, o[o.length - 1].label]; };
+  assert.deepStrictEqual(r('2026-11-30T09:00:00'), [24, '2025年7月（26期）', '2027年6月（27期）']);
+  assert.deepStrictEqual(r('2027-06-30T09:00:00'), [24, '2025年7月（26期）', '2027年6月（27期）']);
+  assert.deepStrictEqual(r('2027-07-01T09:00:00'), [24, '2026年7月（27期）', '2028年6月（28期）']);
+});
+
+test('画面の内容：集計月11月 → 27期、7〜10月を足す（10月は無いので ✗）、11月ファイルは使わない', () => {
+  const w = billingWorld(); const { gas } = load(w);
+  const p = gas.billingPlan('2026-11');
+  assert.strictEqual(p.ki, 27);
+  assert.strictEqual(p.term, '2026年7月〜2027年6月');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(p.months.map(x => [x.label, x.found]))), [['2026年7月', true], ['2026年8月', true], ['2026年9月', true], ['2026年10月', false]]);
+  assert.deepStrictEqual(gas.billingPlan('2027-1').months.length, 6, '年をまたいで 2026/7〜12');
+  assert.strictEqual(gas.billingPlan('2026-7').months.length, 0, '期の最初の月は月ファイルなし');
+});
+
+test('計算：V＝今月の O列、W＝7〜9月の月ファイル＋今月。11月ファイルは足さない。連番 004 と 4 は同じ', () => {
+  const w = billingWorld(); const { gas, copies, trashed, props } = load(w);
+  const msg = gas.billingRun('2026-11');
+  const VW = r => [w.src.get(r, 22), w.src.get(r, 23)];
+  assert.deepStrictEqual(VW(4), ['', 1304494 + 557910], '今月なし：V空、W＝7月＋8月');
+  assert.deepStrictEqual(VW(5), [200000, 200000], '今月だけ（11月ファイルの 999,999 は足さない）');
+  assert.deepStrictEqual(VW(6), [30000, 47000 + 30000 + 30000], '文字の「30,000」も数値に');
+  assert.deepStrictEqual(VW(7), ['', ''], '番号なしの行');
+  assert.deepStrictEqual(VW(8), ['', 200000], '連番 004 と 4');
+  assert.match(msg, /2026年11月（27期）/);
+  assert.match(msg, /見つからなかった月：2026年10月/);
+  assert.strictEqual(copies.length, 3, '7・8・9月を変換');
+  assert.strictEqual(trashed.length, 3, '一時ファイルを消す');
+  assert.strictEqual(props.BILLING_LAST_MONTH, '2026-11', '選んだ月を覚える');
+  // 2回目：ファイルが更新されていなければ変換しない
+  gas.billingRun('2026-11');
+  assert.strictEqual(copies.length, 3, '変更の無いファイルを読み直した');
+  w.driveFiles.F08aaaaaaaaaa.updated = 2;
+  gas.billingRun('2026-11');
+  assert.strictEqual(copies.length, 4, '更新されたファイルだけ読み直す');
+  assert.strictEqual(gas.billingDialogData().selected, '2026-11', '次に開いたときは前回の月');
+});
+
+test('Drive API が無いときは、追加の手順が分かるエラー', () => {
+  const w = billingWorld(); w.noDriveApi = true; const { gas } = load(w);
+  assert.throws(() => gas.billingRun('2026-11'), /サービス」に Drive API を追加/);
 });
 
 let failed = 0;

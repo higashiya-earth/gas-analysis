@@ -22,7 +22,7 @@ class Sheet {
   }
 }
 
-const file = (name, id, d) => ({ getName: () => name, getUrl: () => `https://drive.google.com/file/d/${id}/view`, getLastUpdated: () => new Date(d) });
+const file = (name, id, d, trashed) => ({ getName: () => name, getUrl: () => `https://drive.google.com/file/d/${id}/view`, getLastUpdated: () => new Date(d), isTrashed: () => !!trashed });
 function folder(name, files) { return { getName: () => name, getFiles: () => { let i = 0; return { hasNext: () => i < files.length, next: () => files[i++] }; } }; }
 
 function world() {
@@ -92,6 +92,19 @@ test('フォルダーのURLの書き方（URL・?id=・IDだけ）', () => {
   assert.strictEqual(gas.folderIdOf_('https://drive.google.com/open?id=1X77Ixz14HKpQxR4MgmazZ0CmaV1GWjRJ'), '1X77Ixz14HKpQxR4MgmazZ0CmaV1GWjRJ');
   assert.strictEqual(gas.folderIdOf_('1UM4MRBgf2oU6Wq1auE9HKjvicviHiZag'), '1UM4MRBgf2oU6Wq1auE9HKjvicviHiZag');
   assert.strictEqual(gas.folderIdOf_(''), '');
+});
+
+test('ゴミ箱に入れたファイルは載せない（次の更新でポータルからも消える）', () => {
+  const w = world();
+  const { gas } = load(w);
+  gas.updateLinksWithLock_();
+  assert.ok(rowsOf(w.list).some(r => r[4] === 'b11'), '前提：11月が載っている');
+  // 11月のファイルをゴミ箱へ
+  w.folders.F2026 = folder('2026年 工事インデックス', [file('工事インデックス　2026年11月', 'b11', '2026-11-13', true), file('工事インデックス　2026年10月', 'b10', '2026-11-11')]);
+  gas.updateLinksWithLock_();
+  const rows = rowsOf(w.list);
+  assert.ok(!rows.some(r => r[4] === 'b11'), 'ゴミ箱のファイルが残った');
+  assert.ok(rows.some(r => r[4] === 'b10'));
 });
 
 let failed = 0;

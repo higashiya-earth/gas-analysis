@@ -148,6 +148,7 @@ function collectFiles_(folder, s, skipped) {
   const it = folder.getFiles();
   while (it.hasNext()) {
     const file = it.next();
+    if (file.isTrashed()) continue;   // ゴミ箱に入れたファイルは載せない（フォルダーの一覧に残ることがあるため）
     const name = file.getName();
     const title = toHalfWidth_(name);
     const m = title.match(TITLE_PATTERN);

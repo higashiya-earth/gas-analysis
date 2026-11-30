@@ -13,7 +13,7 @@
  *
  * シートは作り直さず中身だけ入れ替えるので、「ウェブに公開」の埋め込みはそのまま使えます。
  *
- * 「サイト表示」には、フラグ列（S列）を出さない（中身を消して列を隠す）。
+ * 「サイト表示」には、S列（フラグ）・V列（請求金額）・W列（今期累計）を出さない（中身を消して列を隠す）。
  *
  * 【フラグ】工事Index の S列（フラグ）をプルダウンで選ぶと、その行の B〜P列の書式を変えます（S列のセルの色も同じにする）。
  *  未施工・継続-請無・継続-請有・完工繰越：文字をピンク（セルはもとの色）
@@ -33,6 +33,7 @@ const DEFAULT_ROW_HEIGHT = 21;
 
 // フラグ（S列）と行の書式
 const FLAG_COL = 19;                 // S列
+const SITE_HIDDEN_COLS = [FLAG_COL, 22, 23];   // サイト表示に出さない列：S（フラグ）・V（請求金額）・W（今期累計）
 const FLAG_FIRST_ROW = 4;            // データは4行目から
 const FORMAT_FIRST_COL = 2;          // B列
 const FORMAT_LAST_COL = 16;          // P列
@@ -279,12 +280,11 @@ function updateSite_() {
   // ★ の印は見せない
   if (star >= 0) dst.getRange(HEADER_ROWS + 1, MARK_COL).clearContent();
 
-  // フラグ列（S列）は見せない：中身・メモ・プルダウンを消して、列を隠す
-  if (cols >= FLAG_COL) {
-    const flagRange = dst.getRange(1, FLAG_COL, dst.getMaxRows(), 1);
-    flagRange.clearContent().clearNote().clearDataValidations();
-    dst.hideColumns(FLAG_COL);
-  }
+  // サイトに出さない列（S列フラグ・V列請求金額・W列今期累計）：中身・メモ・プルダウンを消して、列を隠す
+  SITE_HIDDEN_COLS.filter(c => c <= cols).forEach(c => {
+    dst.getRange(1, c, dst.getMaxRows(), 1).clearContent().clearNote().clearDataValidations();
+    dst.hideColumns(c);
+  });
 
   return { from: HEADER_ROWS + 1 + fromIdx, rows: rows.length - HEADER_ROWS, hidden };
 }

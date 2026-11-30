@@ -217,12 +217,17 @@ test('塗りつぶし無しの行は、完工 → 空欄・未施工で塗りつ
 test('サイト表示にはフラグ列（S列）を出さない（中身・メモを消して列を隠す）。工事Index のフラグは残す', () => {
   const w = world(); const { gas } = load(w);
   w.src.set(1, 19, 'フラグ'); setFlag(w, 6, '完工'); gas.onEdit({ range: w.src.getRange(6, 19) });
+  w.src.set(1, 22, '請求金額'); w.src.set(1, 23, '今期累計'); w.src.set(6, 22, 150000); w.src.set(6, 23, 300000); w.src.maxCols = 23;
   gas.refreshSite();
   const d = w.ss.getSheetByName('サイト表示');
   assert.deepStrictEqual(col(d, 19).filter(v => v !== ''), [], 'フラグの文字が出ている');
   assert.deepStrictEqual(Object.keys(d.notes), [], 'メモが写っている');
   assert.strictEqual(d.isColumnHiddenByUser(19), true, 'S列が隠れていない');
   assert.strictEqual(d.isColumnHiddenByUser(18), false);
+  assert.deepStrictEqual([22, 23].map(c => d.isColumnHiddenByUser(c)), [true, true], 'V・W列が隠れていない');
+  assert.deepStrictEqual([...col(d, 22), ...col(d, 23)].filter(v => v !== ''), [], 'V・W列の中身が出ている');
+  assert.strictEqual(d.isColumnHiddenByUser(21), false, 'U列を隠した');
+  assert.strictEqual(w.src.get(6, 22), 150000, '元の請求金額を消した');
   assert.strictEqual(w.src.get(6, 19), '完工');
   assert.strictEqual(w.src.isColumnHiddenByUser(19), false);
 });

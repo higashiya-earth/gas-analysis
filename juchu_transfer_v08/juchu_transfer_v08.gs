@@ -16,6 +16,9 @@
  *  File7（工事現場詳細）へは毎回書き、現場詳細の列は折り返して行の高さを内容に合わせる。
  *  Copyflag4 は File5・File6（対象の行のみ）・File7 がすべて書けたときに付ける。
  *  セルに付いたリンク（例：リンク先の「作業指示書」）も、文字と一緒にコピーする。
+ *  深夜の自動実行は、File4 にまだコピーしていない行で「日付はあるのに指示書No が空」の行が1つでもあれば行わない
+ *  （メールで知らせる。メニューの「コピー実行」はいつでもできる）。
+ *  File4・File5 に書いたあと、日付が新しい月に変わる行の上（先月末の行）の下罫線を赤にする。
  *  深夜の自動実行は、設定ファイルの「自動転記」の右のセルが「有」のときだけ行う（「無」なら何もしない）。
  *  メニューの「コピー実行」とフォーム送信時（GAS_Pri）は、自動転記の設定に関係なく動く。
  *
@@ -30,7 +33,7 @@
 const SETTINGS_FILE_ID = '1NJEMrTL5u0Zs29uAnvP-1I7R_Z3Qn8MTWxIFHonu-Jc';
 
 // この GAS の版。メニューの結果表示と「設定の確認」に出るので、貼り替えたコードが動いているか確かめられる
-const SCRIPT_VERSION = 'v08-リンクコピー 2026-11-17';
+const SCRIPT_VERSION = 'v08-深夜条件・月の赤線 2026-12-01';
 const SETTINGS_ID_PROPERTY = 'SETTINGS_FILE_ID_V08';
 
 const SETTINGS_SHEET_NAME = '設定ファイル';
@@ -115,7 +118,10 @@ function checkSettings() {
 function settingsReport_() {
 
   const cfg = loadConfig_();
-  const lines = [`GAS：${SCRIPT_VERSION}`, `設定ファイル：${cfg.settingsName}`, autoCopyLine_(cfg.autoCopy)];
+  const missing = missingInstructionRows_(cfg);
+  const lines = [`GAS：${SCRIPT_VERSION}`, `設定ファイル：${cfg.settingsName}`, autoCopyLine_(cfg.autoCopy),
+    missing.length ? `   ※File4 に指示書No が空の未コピー行があるため、今夜の深夜コピーは行いません（${missing.join('・')}行目）`
+      : '   深夜コピーの条件：指示書No が空の未コピー行なし（実行できます）'];
   const jst = Utilities.formatDate(new Date(), TIMEZONE, 'Z');
 
   fileNumbers_(cfg).forEach(n => {
@@ -209,7 +215,9 @@ function processFormRow_(cfg, file1Sheet, row) {
       .filter(x => x.name !== f.flagName)
       .map(x => ({ col: x.dest, value: convertFormValue_(x, values, cfg) }))
       .filter(c => c.value !== undefined);
-    writeCells_(sheet, findWriteRow_(sheet, BLANK_COLS_DEFAULT, findNamesRow_(sheet, f) + 1), cells);
+    const head = findNamesRow_(sheet, f);
+    writeCells_(sheet, findWriteRow_(sheet, BLANK_COLS_DEFAULT, head + 1), cells);
+    if (n === 4) markMonthBordersSafe_(sheet, head, f.colByName['日付'] || 2);
   });
 
   file1Sheet.getRange(row, f1.flagCol).setValue(stamp_());
@@ -324,6 +332,7 @@ function menuCopyV08() {
  */
 function nightlyCopyV08() {
 
+  let skipped = '';
   try {
     const messages = withLock_(() => {
       const cfg = loadConfig_();
@@ -331,8 +340,16 @@ function nightlyCopyV08() {
         console.log(`自動転記が「${cfg.autoCopy.text}」のため、深夜のコピー実行はしません`);
         return [];
       }
+      const missing = missingInstructionRows_(cfg);
+      if (missing.length) {
+        skipped = `File4（${cfg.files[4].file}）に、日付はあるのに指示書No が空の行があるため、深夜の自動コピーは行いませんでした。\n` +
+          `対象：${missing.join('・')}行目\n指示書No を入力してから「カスタムメニュー ＞ コピー実行」を押すか、次の深夜を待ってください。`;
+        console.log(skipped);
+        return [];
+      }
       return [copyFile2_(cfg), copyFile4_(cfg)].filter(r => r.errors.length).map(resultMessage_);
     });
+    if (skipped) notifyError_('GAS_Sec（深夜のコピー実行）を見送りました', new Error(skipped));
     if (messages.length) notifyError_('GAS_Sec（深夜のコピー実行）でコピーできない行がありました', new Error(messages.join('\n\n')));
   } catch (err) {
     notifyError_('GAS_Sec（深夜のコピー実行）でエラー', err);
@@ -373,7 +390,7 @@ function copyFile4_(cfg) {
   const amountCol = f4.colByName['当初受注金額'];
   const targets = f5.fields.concat(f6.fields, f7 ? f7.fields : []);
 
-  return eachPendingRow_(cfg, 4, targets, (values, links) => {
+  const result = eachPendingRow_(cfg, 4, targets, (values, links) => {
     if (toNumber_(values[amountCol - 1]) >= FILE6_MIN_AMOUNT) {
       const cells6 = f6.fields.map(x => ({ col: x.dest, value: amountOrValue_(f4, x.sources[0], values), link: links[x.sources[0] - 1] }));
       if (!rowExists_(sheet6, head6, cells6)) writeCells_(sheet6, findWriteRow_(sheet6, BLANK_COLS_FILE6, head6 + 1), cells6);
@@ -389,6 +406,68 @@ function copyFile4_(cfg) {
     const cells5 = f5.fields.map(x => ({ col: x.dest, value: values[x.sources[0] - 1], link: links[x.sources[0] - 1] }));
     if (!rowExists_(sheet5, head5, cells5)) writeCells_(sheet5, findWriteRow_(sheet5, BLANK_COLS_DEFAULT, head5 + 1), cells5);
   }, f7 ? 'File4 → File5・File6・File7' : 'File4 → File5・File6');
+  if (result.copied) markMonthBordersSafe_(sheet5, head5, f5.colByName['日付'] || 2);
+  return result;
+}
+
+/**
+ * File4 で、まだコピーしていない（Copyflag4 が空の）行のうち、日付はあるのに指示書No が空の行の行番号
+ */
+function missingInstructionRows_(cfg) {
+  const f4 = cfg.files[4];
+  const sheet = sheetOf_(openFile_(cfg, 4), f4);
+  const dateCol = f4.colByName['日付'] || 2, noCol = f4.colByName['指示書No'] || 3;
+  const head = findHeaderRow_(sheet, f4.flagCol, f4.flagName);
+  const last = sheet.getLastRow();
+  if (last <= head) return [];
+  const width = Math.max(dateCol, noCol, f4.flagCol);
+  const rows = sheet.getRange(head + 1, 1, last - head, width).getDisplayValues();
+  const out = [];
+  rows.forEach((r, i) => {
+    if (!isBlank_(r[f4.flagCol - 1])) return;                       // コピー済み
+    if (!isBlank_(r[dateCol - 1]) && isBlank_(r[noCol - 1])) out.push(head + 1 + i);
+  });
+  return out;
+}
+
+/**
+ * 日付が新しい月に変わる行の上（先月末の行）の下罫線を赤にする
+ *  日付の順が前後している行（例：11月の中に10月の日付）は、それまでの一番新しい月より後の月になったときだけ区切る
+ *  罫線は日付の列から、見出し行の最後の列まで
+ */
+function markMonthBorders_(sheet, headRow, dateCol) {
+  const last = sheet.getLastRow();
+  if (last <= headRow + 1) return 0;
+  const header = sheet.getRange(headRow, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  let lastCol = header.length;
+  while (lastCol > dateCol && String(header[lastCol - 1]).trim() === '') lastCol--;
+  const dates = sheet.getRange(headRow + 1, dateCol, last - headRow, 1).getValues();
+  const tz = sheet.getParent().getSpreadsheetTimeZone();
+  let maxKey = 0, marked = 0;
+  dates.forEach((r, i) => {
+    const p = dateParts_(dateToText_(r[0], tz));
+    if (!p) return;
+    const key = p.y * 12 + p.m;
+    if (maxKey && key > maxKey) {
+      const row = headRow + i;   // 新しい月の最初の行の1つ上
+      if (row > headRow) {
+        sheet.getRange(row, dateCol, 1, lastCol - dateCol + 1)
+          .setBorder(null, null, true, null, null, null, '#ff0000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+        marked++;
+      }
+    }
+    if (key > maxKey) maxKey = key;
+  });
+  return marked;
+}
+
+/** 罫線は見た目だけなので、失敗してもコピーは止めない */
+function markMonthBordersSafe_(sheet, headRow, dateCol) {
+  try {
+    markMonthBorders_(sheet, headRow, dateCol);
+  } catch (e) {
+    console.log(`月の区切りの赤線を引けませんでした：${e.message}`);
+  }
 }
 
 /**

@@ -7,7 +7,7 @@
  * 表示用シート（2024〜2026年・2027〜2029年）は数式なので、URL一覧が変わると自動で表示が変わります。
  *
  * 更新されるとき
- *  ・毎日 朝5時台（「自動更新を設定」を1回実行しておく）
+ *  ・毎日 深夜1時台（「自動更新を設定」を1回実行しておく。前の朝5時台の設定は消える）
  *  ・メニュー「リンク一覧 ＞ 今すぐ更新」
  */
 
@@ -15,7 +15,7 @@ const SETTINGS_SHEET = '設定';
 const LIST_SHEET = 'URL一覧';
 const LIST_FIRST_ROW = 2;          // 見出しの下
 const LIST_COLS = 7;               // B〜H列
-const REFRESH_HOUR = 5;            // 毎日この時台に更新
+const REFRESH_HOUR = 1;            // 毎日この時台に更新（深夜1時台）
 const TIMEZONE = 'Asia/Tokyo';
 const TITLE_PATTERN = /(\d{4})\s*年\s*(\d{1,2})\s*月/;   // 「2026年11月」の部分
 const SKIP_PATTERN = /コピー|copy/i;                     // 「〜 のコピー」は載せない
@@ -49,7 +49,7 @@ function setupLinksTrigger() {
   ScriptApp.newTrigger('refreshLinks').timeBased().atHour(REFRESH_HOUR).everyDays(1).inTimezone(TIMEZONE).create();
   const r = updateLinksWithLock_();
   try {
-    SpreadsheetApp.getUi().alert(`毎日 ${REFRESH_HOUR}時台に URL一覧を更新するように設定しました。\n\n${r ? resultText_(r) : ''}`);
+    SpreadsheetApp.getUi().alert(`毎日 深夜${REFRESH_HOUR}時台に URL一覧を更新するように設定しました。\n\n${r ? resultText_(r) : ''}`);
   } catch (e) { /* エディタから実行したとき */ }
 }
 

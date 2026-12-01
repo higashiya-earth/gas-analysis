@@ -51,7 +51,7 @@ function load(w) {
     DriveApp: { getFolderById: id => { const f = w.folders[id.replace(/ABCDEF?G?$/, '')]; if (!f) throw new Error('not found'); return f; } },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ScriptApp: { getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: fn => { const b = { timeBased: () => b, atHour: () => b, everyDays: () => b, inTimezone: () => b, create: () => triggers.push({ getHandlerFunction: () => fn }) }; return b; } }
+      newTrigger: fn => { const spec = {}; const b = { timeBased: () => b, atHour: h => { spec.atHour = h; return b; }, everyDays: () => b, inTimezone: z => { spec.tz = z; return b; }, create: () => triggers.push({ getHandlerFunction: () => fn, spec }) }; return b; } }
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'links_update.gs'), 'utf8'), ctx);
@@ -82,6 +82,7 @@ test('自動更新のトリガーは1つだけ。トリガー実行でフォル�
   const w = world(); const { gas, triggers } = load(w);
   gas.setupLinksTrigger(); gas.setupLinksTrigger();
   assert.deepStrictEqual(triggers.map(t => t.getHandlerFunction()), ['refreshLinks']);
+  assert.deepStrictEqual([triggers[0].spec.atHour, triggers[0].spec.tz], [1, 'Asia/Tokyo'], '深夜1時台（日本時間）になっていない');
   assert.throws(() => gas.refreshLinks(), /2027/);
   assert.strictEqual(rowsOf(w.list).length, 7, 'エラーでも見つかった分は書く');
 });

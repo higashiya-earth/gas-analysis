@@ -37,6 +37,7 @@ class Sheet {
     return last;
   }
   getMaxRows() { return this.maxRows; }
+  getLastColumn() { return Math.max(1, ...this.cells.map(r => r.length)); }
   getDataRange() {
     const nc = Math.max(1, ...this.cells.map(r => r.length));
     return this.getRange(1, 1, Math.max(1, this.getLastRow()), nc);
@@ -63,6 +64,7 @@ class Sheet {
       setValue(v) { sheet.set(r, c, v); return this; },
       setNumberFormat(f) { sheet.formats[`${r},${c}`] = f; return this; },
       setWrap(w) { sheet.wraps[`${r},${c}`] = w; return this; },
+      setBorder(t, l, b, rt, v, h, color, style) { (sheet.borders = sheet.borders || []).push({ row: r, col: c, width: nc, bottom: b, color, style }); return this; },
       getRichTextValues: () => grid((y, x) => {
         const v = sheet.get(y, x);
         if (typeof v !== 'string') return null;   // 実物も文字以外は null
@@ -173,6 +175,7 @@ function loadGas(world, activeId, props = {}) {
     SpreadsheetApp: {
       openById: byId,
       flush: () => {},
+      BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' },
       newRichTextValue: () => { const v = {}; const b = { setText: t => { v.text = t; return b; }, setLinkUrl: u => { v.url = u; return b; }, build: () => v }; return b; },
       getActiveSpreadsheet: () => (activeId ? byId(activeId) : null),
       getUi: () => ({ alert: m => alerts.push(m), createMenu: () => ({ addItem() { return this; }, addToUi() {} }) })
@@ -336,6 +339,7 @@ test('GAS_Sec：期・月のシートが無ければ行を残してメール通�
   const { gas, mails } = loadGas(w, 'SET');
   w.file1.cells[1] = formRow({ 0: new Date(2027, 7, 1, 9, 0) });   // 28期8月（未作成）
   gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });
+  w.file4.set(6, 3, '2600008'); w.file4.set(6, 4, '001');   // 指示書No を入れてから深夜へ
   gas.nightlyCopyV08();
   assert.strictEqual(mails.length, 1);
   assert.match(mails[0], /28期8月/);
@@ -430,7 +434,7 @@ test('タイムゾーンが米国のファイルでも、日付・Copyflag は�
   assert.strictEqual(w.file4.get(6, 2), '2026/11/13', 'File4 の日付が11/12にずれた');
   assert.ok(isStamp(w.file1.get(2, 19)));
   gas.menuCopyV08();
-  assert.match(alerts[0], /v08-リンクコピー/);
+  assert.match(alerts[0], /v08-深夜条件・月の赤線/);
   assert.strictEqual(w.file5.get(5, 2), '2026/11/13');
   same(w.file7.cells[4].slice(0, 7), ['', '', '東谷', '岐阜市', '美江寺交差点歩道', '2026/12/12', '横断歩道\n歩道路側帯']);
   assert.ok(isStamp(w.file4.get(6, 21)));
@@ -469,6 +473,7 @@ const pendingWorld = value => {
   const { gas } = loadGas(w, 'SET');
   gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });   // GAS_Pri は自動転記に関係なく動く
   assert.ok(isStamp(w.file1.get(2, 19)), 'フォーム送信の転記が動いていない');
+  w.file4.set(6, 3, '2600011'); w.file4.set(6, 4, '099');   // 指示書No を入力済み（深夜コピーの条件）
   return w;
 };
 
@@ -489,7 +494,7 @@ test('自動転記「無」でも、メニューの「コピー実行」は動�
   gas.menuCopyV08();
   assert.ok(isStamp(w.file4.get(6, 21)), 'Copyflag4 が付かない');
   assert.ok(isStamp(w.file2.get(5, 11)), 'Copyflag2 が付かない');
-  assert.match(alerts[0], /v08-リンクコピー/);
+  assert.match(alerts[0], /v08-深夜条件・月の赤線/);
 });
 
 test('自動転記「有」：深夜のコピー実行は今までどおり動く', () => {
@@ -556,6 +561,58 @@ test('リンクが無い行・リンクを読めないときも、文字は今�
   assert.strictEqual(w.file5.get(5, 9), '作業指示書');
   assert.deepStrictEqual(Object.keys(w.file5.links), []);
   assert.ok(isStamp(w.file4.get(6, 21)));
+});
+
+// ===== 深夜コピーの条件（指示書No）・月の区切りの赤線 =====
+
+test('深夜：日付はあるのに指示書No が空の未コピー行が1つでもあれば、深夜のコピーは何もしない（メールで知らせる）', () => {
+  const w = pendingWorld('有');
+  w.file4.set(6, 3, ''); w.file4.set(6, 4, '');   // 指示書No を消す
+  const { gas, mails, alerts } = loadGas(w, 'SET');
+  const rows5 = w.file5.getLastRow();
+  gas.nightlyCopyV08();
+  assert.strictEqual(w.file5.getLastRow(), rows5, 'File5 に書かれた');
+  assert.strictEqual(w.file4.get(6, 21), '', 'Copyflag4 が付いた');
+  assert.strictEqual(w.file2.get(5, 11), '', 'File2→File3 も行わない');
+  assert.strictEqual(mails.length, 1);
+  assert.match(mails[0], /見送りました[\s\S]*6行目/);
+  gas.menuCheckSettingsV08();
+  assert.match(alerts[0], /今夜の深夜コピーは行いません（6行目）/);
+  // 手動のコピー実行はできる
+  gas.menuCopyV08();
+  assert.ok(isStamp(w.file4.get(6, 21)), '手動のコピー実行ができない');
+});
+
+test('深夜：コピー済みの行や、日付の無い行は条件に入れない', () => {
+  const w = pendingWorld('有');
+  w.file4.cells.push(['', '', '', '', 'メモだけの行']);          // 日付なし
+  w.file4.cells[3][2] = '';                                      // コピー済み（4行目）の指示書No が空でも関係ない
+  const { gas } = loadGas(w, 'SET');
+  gas.nightlyCopyV08();
+  assert.ok(isStamp(w.file4.get(6, 21)), '深夜のコピーが止まった');
+});
+
+test('月の区切り：新しい月の最初の行の上（先月末の行）の下罫線を赤に。日付が前後した行では区切らない', () => {
+  const w = buildWorld();
+  const { gas } = loadGas(w, 'SET');
+  const sh = w.file5;
+  sh.cells = [sh.cells[0], [], [], ['', '2026/10/30'], ['', '2026/10/31'], ['', '2026/11/02'], ['', '2026/10/06'], ['', '2026/11/05'], ['', '2026/12/01']];
+  sh.borders = [];
+  const n = gas.markMonthBorders_(sh, 1, 2);
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(sh.borders.map(b => [b.row, b.col, b.width, b.color]), [[5, 2, 17, '#ff0000'], [8, 2, 17, '#ff0000']], '10/31 の下と 11/05 の下だけ');
+});
+
+test('月の区切り：フォーム送信で File4 に書いたとき・コピー実行で File5 に書いたときに赤線を引く', () => {
+  const w = buildWorld();
+  w.file4.borders = []; w.file5.borders = [];
+  const { gas } = loadGas(w, 'SET');
+  w.file1.cells[1] = formRow({ 0: new Date(2026, 11, 1, 9, 0) });   // 12月の受注（既存は11月）
+  gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });
+  assert.deepStrictEqual(w.file4.borders.map(b => b.row), [5], 'File4：11月の最後の行（5行目）の下');
+  w.file4.set(6, 3, '2600012'); w.file4.set(6, 4, '001');
+  gas.menuCopyV08();
+  assert.deepStrictEqual(w.file5.borders.map(b => b.row), [4], 'File5：11月の最後の行（4行目）の下');
 });
 
 let failed = 0;

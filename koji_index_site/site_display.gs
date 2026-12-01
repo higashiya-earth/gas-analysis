@@ -8,8 +8,9 @@
  *
  * 更新されるとき
  *  ・A列の ★・× を入力・削除したとき（すぐ）
- *  ・1時間ごと（転記用 GAS が書き足した行を反映）※「自動更新を設定」を1回実行しておく
- *  ・メニュー「サイト表示 ＞ 今すぐ更新」
+ *  ・毎日 深夜1時台（転記用 GAS が書き足した行を反映）※「ポータル自動更新設定」を1回実行しておく
+ *  ・メニュー「サブメニュー ＞ ポータル即時更新」
+ *  更新の前に、日付が新しい月に変わる行の上（先月末の行）の下罫線を赤にする（B列の日付を見る）
  *
  * シートは作り直さず中身だけ入れ替えるので、「ウェブに公開」の埋め込みはそのまま使えます。
  *
@@ -28,7 +29,9 @@ const MARK_COL = 1;                 // 目印を入れる列（A列）
 const START_MARK = '★';             // この行から下を表示
 const HIDE_MARK = '×';              // この行は表示しない
 const SPARE_ROWS = 10;              // サイト表示の下に残す空行
-const REFRESH_HOURS = 1;            // 自動更新の間隔（時間）
+const SITE_REFRESH_HOUR = 1;        // 自動更新：毎日この時台（深夜1時台）
+const SITE_TIMEZONE = 'Asia/Tokyo';
+const DATE_COL = 2;                 // B列：日付（月の区切りの赤線に使う）
 const DEFAULT_ROW_HEIGHT = 21;
 
 // フラグ（S列）と行の書式
@@ -59,7 +62,7 @@ function onOpen() {
     .addItem('ポータル即時更新', 'menuUpdateSite')
     .addItem('ポータル自動更新設定', 'setupSiteTrigger')
     .addSeparator()
-    .addItem('フラグの書式をすべて付け直す', 'menuApplyAllFlags')
+    .addItem('フラグ書式-再設定', 'menuApplyAllFlags')
     .addSeparator()
     .addItem('請求金額更新', 'menuBillingUpdate')
     .addItem('過去インデックス保存', 'menuArchive')
@@ -74,12 +77,47 @@ function onEdit(e) {
   if (!range || range.getSheet().getName() !== SOURCE_SHEET) return;
   // S列（フラグ）を選んだら、その行の書式を変える
   if (range.getColumn() <= FLAG_COL && range.getLastColumn() >= FLAG_COL) applyFlagRows_(range.getSheet(), range.getRow(), range.getLastRow(), true);
+  // B列（日付）を変えたら、月の区切りの赤線を引き直す
+  if (range.getColumn() <= DATE_COL && range.getLastColumn() >= DATE_COL) markMonthBordersSafe_(range.getSheet());
   // A列の ★・× を変えたら、サイト表示を更新
   if (range.getColumn() <= MARK_COL) updateSiteWithLock_();
 }
 
 /**
- * メニュー「フラグの書式をすべて付け直す」：コピー・貼り付けや並べ替えのあとに使う
+ * 日付（B列）が新しい月に変わる行の上（先月末の行）の下罫線を赤にする
+ *  日付の順が前後している行（例：11月の中に10月の日付）は、それまでの一番新しい月より後の月になったときだけ区切る
+ *  罫線は B列から、1行目（見出し）の最後の列まで
+ */
+function markMonthBorders_(sheet) {
+  const last = sheet.getLastRow();
+  if (last < FLAG_FIRST_ROW + 1) return 0;
+  const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  let lastCol = header.length;
+  while (lastCol > DATE_COL && String(header[lastCol - 1]).trim() === '') lastCol--;
+  const dates = sheet.getRange(FLAG_FIRST_ROW, DATE_COL, last - FLAG_FIRST_ROW + 1, 1).getDisplayValues();
+  let maxKey = 0, marked = 0;
+  dates.forEach((r, i) => {
+    const mt = String(r[0]).match(/(\d{4})\D(\d{1,2})\D\d{1,2}/);
+    if (!mt) return;
+    const key = Number(mt[1]) * 12 + Number(mt[2]);
+    if (maxKey && key > maxKey) {
+      const row = FLAG_FIRST_ROW + i - 1;   // 新しい月の最初の行の1つ上
+      sheet.getRange(row, DATE_COL, 1, lastCol - DATE_COL + 1)
+        .setBorder(null, null, true, null, null, null, '#ff0000', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+      marked++;
+    }
+    if (key > maxKey) maxKey = key;
+  });
+  return marked;
+}
+
+/** 罫線は見た目だけなので、失敗しても他の処理は止めない */
+function markMonthBordersSafe_(sheet) {
+  try { return markMonthBorders_(sheet); } catch (e) { console.log(`月の区切りの赤線を引けませんでした：${e.message}`); return 0; }
+}
+
+/**
+ * メニュー「フラグ書式-再設定」：コピー・貼り付けや並べ替えのあとに使う
  */
 function menuApplyAllFlags() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SOURCE_SHEET);
@@ -183,16 +221,16 @@ function menuUpdateSite() {
 }
 
 /**
- * 1時間ごとの自動更新を作る（何回実行しても1つだけ）
+ * 毎日 深夜1時台の自動更新を作る（何回実行しても1つだけ。前の「1時間ごと」の設定も消える）
  */
 function setupSiteTrigger() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'refreshSite')
     .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('refreshSite').timeBased().everyHours(REFRESH_HOURS).create();
+  ScriptApp.newTrigger('refreshSite').timeBased().atHour(SITE_REFRESH_HOUR).everyDays(1).inTimezone(SITE_TIMEZONE).create();
   updateSiteWithLock_();
   try {
-    SpreadsheetApp.getUi().alert(`${REFRESH_HOURS}時間ごとにサイト表示を更新するように設定しました。`);
+    SpreadsheetApp.getUi().alert(`毎日 深夜${SITE_REFRESH_HOUR}時台にポータル（サイト表示）を更新するように設定しました。`);
   } catch (e) { /* エディタから実行したとき */ }
 }
 
@@ -231,6 +269,7 @@ function updateSite_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const src = ss.getSheetByName(SOURCE_SHEET);
   if (!src) throw new Error(`シート「${SOURCE_SHEET}」がありません`);
+  markMonthBordersSafe_(src);   // 月の区切りの赤線を引いてから写す
   const dst = ss.getSheetByName(SITE_SHEET) || ss.insertSheet(SITE_SHEET, ss.getSheets().length);
 
   const cols = src.getMaxColumns();

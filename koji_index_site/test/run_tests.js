@@ -19,6 +19,7 @@ class Sheet {
   getLastRow() { let l = 0; this.cells.forEach((r, i) => { if (r.some(v => v !== '' && v !== undefined)) l = i + 1; }); return l; }
   getMaxRows() { return this.maxRows; }
   getMaxColumns() { return this.maxCols; }
+  getLastColumn() { return Math.max(1, ...this.cells.map(r => r.length)); }
   insertRowsAfter(a, n) { this.maxRows += n; }
   insertColumnsAfter(a, n) { this.maxCols += n; }
   deleteRows(s, n) {
@@ -51,6 +52,7 @@ class Sheet {
       getNotes: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.notes[`${r + i},${c + j}`] || '')),
       setNote(v) { if (v) s.notes[`${r},${c}`] = v; else delete s.notes[`${r},${c}`]; return this; },
       getDisplayValue: () => String(s.get(r, c)),
+      setBorder(t, l, b, rt, v, h, color) { (s.borders = s.borders || []).push({ row: r, col: c, width: nc, color }); return this; },
       setValue(v) { s.set(r, c, v); return this; },
       getBackground: () => s.bgs[`${r},${c}`] || '#ffffff',
       setDataValidation(v) { s.validations = s.validations || []; s.validations.push([r, c, nr, nc, v]); return this; },
@@ -97,7 +99,7 @@ function world() {
 function load(w) {
   const alerts = [], triggers = [], menus = [], dialogs = [], copies = [], trashed = [], props = w.props || (w.props = {});
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS', PASTE_FORMAT: 'PASTE_FORMAT' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS', PASTE_FORMAT: 'PASTE_FORMAT' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' },
       newDataValidation: () => { const b = { requireCheckbox: () => b, build: () => 'checkbox' }; return b; },
       create: name => w.create(name),
       getUi: () => ({ alert: m => alerts.push(m), showModalDialog: (h, t) => dialogs.push(t),
@@ -114,7 +116,7 @@ function load(w) {
       w.remote[tid] = w.remote[id]; w.driveFiles[tid] = { updated: 0, mime: meta.mimeType }; return { id: tid }; } } },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ScriptApp: { getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: fn => { const b = { timeBased: () => b, everyHours: () => b, create: () => triggers.push({ getHandlerFunction: () => fn }) }; return b; } }
+      newTrigger: fn => { const spec = {}; const b = { timeBased: () => b, everyHours: h => { spec.everyHours = h; return b; }, atHour: h => { spec.atHour = h; return b; }, everyDays: d => { spec.everyDays = d; return b; }, inTimezone: z => { spec.tz = z; return b; }, create: () => triggers.push({ getHandlerFunction: () => fn, spec }) }; return b; } }
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'site_display.gs'), 'utf8'), ctx);
@@ -303,7 +305,7 @@ function billingWorld() {
 test('メニュー名：サブメニュー ＞ ポータル即時更新・ポータル自動更新設定・フラグの書式…・請求金額更新', () => {
   const { gas, menus } = load(world());
   gas.onOpen();
-  assert.deepStrictEqual(menus.map(m => m[0] + '>' + m[1]), ['サブメニュー>ポータル即時更新', 'サブメニュー>ポータル自動更新設定', 'サブメニュー>フラグの書式をすべて付け直す', 'サブメニュー>請求金額更新', 'サブメニュー>過去インデックス保存']);
+  assert.deepStrictEqual(menus.map(m => m[0] + '>' + m[1]), ['サブメニュー>ポータル即時更新', 'サブメニュー>ポータル自動更新設定', 'サブメニュー>フラグ書式-再設定', 'サブメニュー>請求金額更新', 'サブメニュー>過去インデックス保存']);
   assert.deepStrictEqual(menus.map(m => m[2]), ['menuUpdateSite', 'setupSiteTrigger', 'menuApplyAllFlags', 'menuBillingUpdate', 'menuArchive']);
 });
 
@@ -486,6 +488,35 @@ test('再点検：年のフォルダーが全角空白の名前（2024年　工�
   gas.archiveRun('2028-1');
   assert.deepStrictEqual(w.created.filter(n => /2028/.test(n)), [], '既にあるフォルダーを作り直した');
   assert.strictEqual(w.book.movedTo, '2028年　工事インデックス');
+});
+
+// ===== ポータルの自動更新（深夜1時台）・月の区切りの赤線 =====
+
+test('ポータル自動更新設定：毎日 深夜1時台（日本時間）の1つだけ。前の1時間ごとの設定は消える', () => {
+  const w = world(); const { gas, triggers } = load(w);
+  triggers.push({ getHandlerFunction: () => 'refreshSite', spec: { everyHours: 1 } });   // 前の版の設定
+  gas.setupSiteTrigger();
+  assert.strictEqual(triggers.length, 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(triggers[0].spec)), { atHour: 1, everyDays: 1, tz: 'Asia/Tokyo' });
+});
+
+test('月の区切り（main）：新しい月の最初の行の上に赤線。前後した日付では区切らない。B列の編集・ポータル更新で引く', () => {
+  const w = world();
+  const sh = w.src;
+  const dates = ['2026/10/30', '2026/10/31', '2026/11/02', '2026/10/06', '2026/11/05', '2026/12/01'];
+  dates.forEach((d, i) => sh.set(4 + i, 2, d));
+  sh.set(1, 16, '外注先'); sh.set(1, 19, 'フラグ');   // 見出しの最後は S列
+  const { gas } = load(w);
+  assert.strictEqual(gas.markMonthBorders_(sh), 2);
+  assert.deepStrictEqual(sh.borders.map(b => [b.row, b.col, b.width, b.color]), [[5, 2, 18, '#ff0000'], [8, 2, 18, '#ff0000']], '10/31 と 11/05 の行の下だけ');
+  sh.borders = [];
+  gas.onEdit({ range: sh.getRange(9, 2) });
+  assert.strictEqual(sh.borders.length, 2, 'B列を編集しても引き直さない');
+  sh.borders = [];
+  gas.onEdit({ range: sh.getRange(9, 11) });
+  assert.strictEqual(sh.borders.length, 0, 'B列以外の編集で引いた');
+  gas.refreshSite();
+  assert.strictEqual(sh.borders.length, 2, 'ポータル更新で引かない');
 });
 
 let failed = 0;

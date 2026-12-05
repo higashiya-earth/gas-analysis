@@ -88,7 +88,7 @@ const rows = [
     cell([R('フォーム送信で File2・File4 へ', { color: C.arrow, bold: true, breakLine: true }),
       R('深夜1時台にコピー実行（条件あり）', { color: C.arrow, bold: true, breakLine: true }),
       R('条件① 設定ファイル_v08 の自動転記＝有', { fontSize: 6.4, color: C.fg, breakLine: true }),
-      R('条件② File4 の未コピー行に、日付あり・指示書No 空の行が無い（あれば見送ってメール）', { fontSize: 6.4, color: C.fg, breakLine: true }),
+      R('条件② File4 の未コピー行に、日付あり・指示書No 空の行が無い（あれば、その夜はコピーせず、メールで知らせる）', { fontSize: 6.4, color: C.fg, breakLine: true }),
       R('月の区切りに赤線', { color: C.arrow, bold: true })])],
   [cell('File5 工事インデックス_main', { bold: true }), cell('サブメニュー', { bold: true }),
     items([['ポータル即時更新', 'ポータル（サイト表示）を今すぐ更新'], ['ポータル自動更新設定', '深夜1時台の自動更新を作る（最初だけ）'],
@@ -101,7 +101,7 @@ const rows = [
   [cell('File3 受注一覧', { bold: true }), cell('（既存のメニュー）', { color: C.muted }),
     cell('このシステムとは関係なし。コピーは GAS_Sec が自動で書くので、受注一覧のメニューは使わなくてよい', { color: C.red }), cell('―', { align: 'center', color: C.muted })]
 ];
-s.addTable(rows, { objectName: 'メニュー表', x: 0.3, y: 5.22, w: 7.2, colW: [1.2, 0.8, 3.2, 2.0], rowH: [0.22, 0.6, 0.78, 0.32, 0.34],
+s.addTable(rows, { objectName: 'メニュー表', x: 0.3, y: 5.22, w: 7.2, colW: [1.2, 0.8, 3.2, 2.0], rowH: [0.22, 0.72, 0.76, 0.32, 0.34],
   fontFace: FONT, border: { type: 'solid', pt: 0.75, color: C.line }, margin: 0.035 });
 s.addText('設定（ファイル名・列・自動転記の有無）は「設定ファイル_v08」、ポータルの年のフォルダーは「リンク一覧」の設定シートで変える', T({ objectName: '設定の注記', x: 0.3, y: 7.8, w: 7.2, h: 0.24, fontSize: 7.2, color: C.muted, valign: 'middle' }));
 

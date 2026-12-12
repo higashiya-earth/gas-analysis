@@ -78,7 +78,8 @@ class Sheet {
       },
       getSheet: () => s, getRow: () => r, getColumn: () => c, getLastRow: () => r + nr - 1, getLastColumn: () => c + nc - 1,
       setFontColor(v) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) s.fonts[`${r + i},${c + j}`] = v; return this; },
-      setBackground(v) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { if (v === null) delete s.bgs[`${r + i},${c + j}`]; else s.bgs[`${r + i},${c + j}`] = v; } return this; }
+      setBackground(v) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { if (v === null) delete s.bgs[`${r + i},${c + j}`]; else s.bgs[`${r + i},${c + j}`] = v; } return this; },
+      setHorizontalAlignment(v) { s.aligns = s.aligns || {}; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) s.aligns[`${r + i},${c + j}`] = v; return this; }
     };
   }
 }
@@ -462,6 +463,9 @@ test('保存後：保存した月までの継続の行は、フラグを空欄�
   assert.strictEqual(m.notes['4,19'] || '', '', 'メモを消す');
   assert.deepStrictEqual([2, 9, 16, 19].map(c => m.bgs[`4,${c}`]), ['#c9daf8', '#c9daf8', '#c9daf8', '#c9daf8'], '行を水色に');
   assert.deepStrictEqual([2, 9, 16].map(c => m.fonts[`4,${c}`]), ['#000000', '#1155cc', '#000000'], '文字は黒、I列は青');
+  assert.deepStrictEqual([22, 23, 24].map(c => m.bgs[`4,${c}`]), ['#c9daf8', '#c9daf8', '#c9daf8'], 'V・W・X列も水色');
+  assert.strictEqual(m.bgs['4,17'], undefined, 'Q列は変えない');
+  assert.deepStrictEqual([m.aligns['5,24'], m.aligns['20,24']], ['center', 'center'], 'X列のチェックボックスは中央');
   assert.deepStrictEqual([m.get(8, 19), m.get(9, 19)], ['継続', '継続'], '11月の区間の行（日付が前後した10/30 も）はそのまま');
   assert.strictEqual(m.get(5, 24), true, '完工は X にチェック（空欄にしない）');
   assert.match(msg, /2026年10月までの継続の行 1行/);

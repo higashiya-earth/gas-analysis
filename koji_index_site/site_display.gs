@@ -737,7 +737,7 @@ function archive_(ym) {
 
   // 5. main を翌月用に（新しいファイルができてから変える）
   rows.carry.forEach(r => CLEAR_COLS.forEach(c => sheet.getRange(r, c).clearContent()));
-  rows.done.forEach(r => sheet.getRange(r, SAVED_COL).setValue(true));
+  rows.done.forEach(r => sheet.getRange(r, SAVED_COL).setValue(true).setHorizontalAlignment('center'));
   //    保存した月までの継続の行：フラグを空欄にし、行を水色に（保存した月より後の行はそのまま）
   const older = olderRows_(sheet, rows.carry, y, m);
   older.forEach(r => resetToBlue_(sheet, r));
@@ -765,12 +765,13 @@ function olderRows_(sheet, rows, y, m) {
   return rows.filter(r => { const k = keys[r - FLAG_FIRST_ROW]; return k > 0 && k <= limit; });
 }
 
-/** フラグを空欄にし、B〜P列と S列を水色、文字は黒（I列は青）、S列のメモ（元の色）を消す */
+/** フラグを空欄にし、B〜P列・S列・V〜X列を水色、文字は黒（I列は青）、S列のメモ（元の色）を消す */
 function resetToBlue_(sheet, row) {
   const flagCell = sheet.getRange(row, FLAG_COL);
   flagCell.clearContent().setNote('').setBackground(STRIPE_COLOR);
   sheet.getRange(row, FORMAT_FIRST_COL, 1, FORMAT_LAST_COL - FORMAT_FIRST_COL + 1).setBackground(STRIPE_COLOR).setFontColor(TEXT_BLACK);
   sheet.getRange(row, LINK_COL).setFontColor(TEXT_LINK_BLUE);
+  sheet.getRange(row, BILL_OUT_COL, 1, SAVED_COL - BILL_OUT_COL + 1).setBackground(STRIPE_COLOR);   // V 請求金額・W 今期累計・X 保存済み
 }
 
 /** 写したシートを、保存する行と A〜P 列だけにする。しま模様は条件付き書式をセルの色に置き換えてから消す */
@@ -825,9 +826,11 @@ function classifyRows_(sheet) {
 }
 function width_() { return ARCHIVE_LAST_COL - FORMAT_FIRST_COL + 1; }
 
-/** X列「保存済み」が無ければ作る（見出し・チェックボックス・フィルターの範囲） */
+/** X列「保存済み」が無ければ作る（見出し・チェックボックス・中央寄せ・フィルターの範囲） */
 function ensureSavedColumn_(sheet) {
   if (sheet.getMaxColumns() < SAVED_COL) sheet.insertColumnsAfter(sheet.getMaxColumns(), SAVED_COL - sheet.getMaxColumns());
+  // チェックボックスはいつも中央に（列を足したとき W列の寄せ方を受け継ぐため、そろえ直す）
+  sheet.getRange(FLAG_FIRST_ROW, SAVED_COL, sheet.getMaxRows() - FLAG_FIRST_ROW + 1, 1).setHorizontalAlignment('center');
   const head = sheet.getRange(1, SAVED_COL);
   if (String(head.getDisplayValue()).trim() === SAVED_TITLE) return;
   sheet.getRange(1, SAVED_COL - 1, 3, 1).copyTo(sheet.getRange(1, SAVED_COL, 3, 1), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);

@@ -51,7 +51,7 @@ function stageFrame(i, y, h) {
   for (let ly = by + 0.68; ly < by + bh - 0.05; ly += 0.27)
     s.addShape(pres.shapes.LINE, { objectName: nm(`段階${st[0]}_変更欄_罫線`), x: CX + 0.08, y: ly, w: CWD - 0.16, h: 0, line: ln('E8C9B2', 0.5) });
 }
-const S1Y = 1.62, S1H = 3.12, S2Y = S1Y + S1H + 0.1, S2H = 3.3, S3Y = S2Y + S2H + 0.1, S3H = 11.08 - S3Y;
+const S1Y = 1.62, S1H = 2.97, S2Y = S1Y + S1H + 0.1, S2H = 3.17, S3Y = S2Y + S2H + 0.1, S3H = 11.08 - S3Y;
 stageFrame(0, S1Y, S1H); stageFrame(1, S2Y, S2H); stageFrame(2, S3Y, S3H);
 
 // セル（小さな表の絵）
@@ -68,7 +68,7 @@ function cells(prefix, x, y, w, h, weights, list) {
 
 // ===== 1．フラグを変える =====
 let y = S1Y + 0.38;
-txt('1_表題', 'S列のプルダウン（7種類）で選ぶと、その行の B〜P 列と S列のセルの見た目が変わる', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s1 });
+txt('1_表題', 'S列のプルダウン（4種類）で選ぶと、その行の B〜P 列と S列のセルの見た目が変わる', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s1 });
 y += 0.22;
 const c1 = [1.45, 1.55, 0.5, 1.85], hx = [L0 + 0.08];
 c1.forEach((w, i) => hx.push(hx[i] + w + 0.03));
@@ -78,21 +78,21 @@ c1.forEach((w, i) => hx.push(hx[i] + w + 0.03));
 });
 y += 0.23;
 const f1 = [
-  { f: '未施工・継続-請無・\n継続-請有・完工繰越', fc: C.pink, bar: { t: '工事の情報（文字がピンク）', color: C.pink, b: true }, sc: { t: '継続-請有', color: C.pink, fs: 5.6 },
-    d: '文字をピンクに。セルの色はそのまま（グレーだった行は元の色に戻す）' },
-  { f: '完工', bar: { t: '工事の情報', fill: C.g1 }, sc: { t: '完工', fill: C.g1 }, d: '文字は黒、セルを薄いグレー #D9D9D9 に。直前の色を S列のメモ「元の色：…」に残す' },
+  { f: '継続', fc: C.pink, bar: { t: '工事の情報（文字がピンク）', color: C.pink, b: true }, sc: { t: '継続', color: C.pink },
+    d: '文字をピンクに。セルの色はそのまま（グレーの行は元の色へ）' },
+  { f: '完工', bar: { t: '工事の情報', fill: C.g1 }, sc: { t: '完工', fill: C.g1 }, d: '文字は黒、セルを薄いグレー #D9D9D9 に。前の色を S列のメモに残す' },
   { f: '中止・重複', bar: { t: '工事の情報', fill: C.g2, color: C.white }, sc: { t: '中止', fill: C.g2, color: C.white }, d: '文字は黒、セルを濃いグレー #808080 に（メモは完工と同じ）' },
-  { f: '空欄にした（消した）', bar: { t: '工事の情報（元の色）', fill: C.blue }, sc: { t: '', fill: C.blue }, d: '文字を黒に、セルはメモの「元の色」に戻す（メモは消す）' },
-  { f: '一覧に無い文字', bar: { t: '変わらない', color: C.mut }, sc: { t: '完了?' }, d: '何もしない' }];
+  { f: '空欄にした（消した）', bar: { t: '工事の情報（I列は青）', fill: C.blue }, sc: { t: '', fill: C.blue }, d: '文字は黒、I列（作業指示書）は青 #1155cc。セルはメモの元の色へ' },
+  { f: '一覧に無い文字', bar: { t: '変わらない', color: C.mut }, sc: { t: '未施工', fs: 6 }, d: '何もしない（前の名前「未施工」なども）' }];
 f1.forEach((r, i) => {
-  const ry = y + i * 0.34, h = 0.3;
+  const ry = y + i * 0.31, h = 0.28;
   txt(`1_フラグ${i + 1}`, r.f, hx[0], ry, c1[0], h, { fontSize: 7, bold: true, color: r.fc || C.ink });
-  cells(`1_見た目${i + 1}`, hx[1], ry + 0.03, c1[1], 0.24, [1], [Object.assign({ fs: 6.6 }, r.bar)]);
-  cells(`1_S列${i + 1}`, hx[2], ry + 0.03, c1[2], 0.24, [1], [Object.assign({ b: true }, r.sc)]);
-  txt(`1_動き${i + 1}`, r.d, hx[3], ry, c1[3], h, { fontSize: 6.6 });
+  cells(`1_見た目${i + 1}`, hx[1], ry + 0.03, c1[1], 0.22, [1], [Object.assign({ fs: 6.6 }, r.bar)]);
+  cells(`1_S列${i + 1}`, hx[2], ry + 0.03, c1[2], 0.22, [1], [Object.assign({ b: true }, r.sc)]);
+  txt(`1_動き${i + 1}`, r.d, hx[3], ry, c1[3], h, { fontSize: 6.3 });
   if (i) s.addShape(pres.shapes.LINE, { objectName: nm('1_区切り'), x: L0 + 0.08, y: ry - 0.02, w: LW - 0.12, h: 0, line: ln(C.line, 0.5, 'sysDot') });
 });
-y += 5 * 0.34 + 0.04;
+y += 5 * 0.31 + 0.04;
 const b1 = [
   [R('いつ動く：', { bold: true }), R('S列を選んだ・消したとき、その行だけすぐ（複数行の貼り付けも）。「サブメニュー ＞ フラグ書式-再設定」で全行を付け直す（このとき空欄の行は触らない）', {})],
   [R('変わらないもの：', { bold: true }), R('X 保存済み・V 請求金額・W 今期累計・A列の ★×。ポータルに S列は出ないが、行の色は次のポータル更新で出る', {})]];
@@ -121,9 +121,9 @@ const jy = y + 0.2;
   rect(`2_判定見出し${i}`, x, jy, jw[i], 0.19, C.s2b, ln(C.s2b));
   txt(`2_判定見出し${i}_文字`, t, x, jy, jw[i], 0.19, { fontSize: 6.8, bold: true, color: C.s2, align: 'center' });
 });
-const jr = [['✓ あり', '（何でも）', '入れない', 0], ['なし', '空欄', '入れない', 0], ['なし', '未施工・継続-請無・\n継続-請有・完工繰越', '入れる', 1], ['なし', '完工・中止・重複', '入れる', 1], ['なし', '一覧に無い文字', '入れない', 0]];
+const jr = [['✓ あり', '（何でも）', '入れない', 0], ['なし', '空欄', '入れない', 0], ['なし', '継続', '入れる', 1], ['なし', '完工・中止・重複', '入れる', 1], ['なし', '一覧に無い文字', '入れない', 0]];
 jr.forEach((r, i) => {
-  const ry = jy + 0.21 + i * 0.245;
+  const ry = jy + 0.21 + i * 0.232;
   let x = jx;
   r.slice(0, 3).forEach((t, k) => {
     const yes = k === 2 && r[3], no = k === 2 && !r[3];
@@ -132,61 +132,66 @@ jr.forEach((r, i) => {
     x += jw[k] + 0.02;
   });
 });
-txt('2_判定_注', 'B〜P 列が全部空の行は数えない。入れる行が0なら止まる', jx, jy + 0.21 + 5 * 0.245 + 0.0, 2.6, 0.16, { fontSize: 6.2, color: C.mut });
+txt('2_判定_注', 'B〜P 列が全部空の行は数えない。入れる行が0なら止まる', jx, jy + 0.2 + 5 * 0.232, 2.6, 0.16, { fontSize: 6.2, color: C.mut });
 // 保存フラグ（X列）の仕様
 const xx = L0 + 2.75, xw = LW - 2.8, xy = y;
 rrect('2_X列仕様_枠', xx, xy, xw, S2Y + S2H - 0.08 - xy, C.soft, ln(C.line));
 txt('2_X列仕様', [
   R('保存フラグ（X列「保存済み」チェック）の仕様', { bold: true, fontSize: 7.8, color: C.s2, breakLine: true }),
-  R('付く：', { bold: true }), R('保存が終わった直後、完工・中止・重複の行だけ（段階3の②-2）', { breakLine: true }),
+  R('付く：', { bold: true }), R('保存が終わった直後、完工・中止・重複の行だけ（段階3の②-2）。継続の行には付かない', { breakLine: true }),
   R('✓ の意味：', { bold: true }), R('フラグに関係なく、次の月から保存しない（二重に保存しない）', { breakLine: true }),
   R('外れる：', { bold: true }), R('GAS は外さない。人が手で外すと、次の保存でまた入る', { breakLine: true }),
   R('手で：', { bold: true }), R('だれでも付け外しできる（保護なし）', { breakLine: true }),
   R('転記 GAS：', { bold: true }), R('File4→File5 は B〜R 列だけ書くので X列は触らない', { breakLine: true }),
-  R('見た目：', { bold: true }), R('X列は W列の寄せ方を受け継ぎ、空のセルは左に出るため、✓ の位置がばらばら', {})],
+  R('見た目：', { bold: true }), R('保存のたびに X4 から下を中央そろえにする（✓ の位置がそろう）', {})],
   xx + 0.08, xy + 0.05, xw - 0.14, S2Y + S2H - 0.16 - xy, { fontSize: 6.8, valign: 'top', paraSpaceAfter: 2 });
 
 // ===== 3．保存直後に main を変える =====
 y = S3Y + 0.38;
-txt('3_表題', '月ファイルができてから、main を翌月用に変える（②-1〜②-3）', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s3 });
+txt('3_表題', '月ファイルができてから、main を翌月用に変える（②-1〜②-4）', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s3 });
 y += 0.24;
-txt('3_セルの並び', 'セル：B〜L｜M 完了日｜N 請求日｜O 請求金額｜P｜S フラグ｜X 保存済み', L0 + 0.08, y, LW - 0.1, 0.15, { fontSize: 6.3, color: C.mut });
+txt('3_セルの並び', 'セル：B〜L（I 作業指示書を含む）｜M 完了日｜N 請求日｜O 請求金額｜P｜S フラグ｜VW 請求金額・今期累計｜X 保存済み', L0 + 0.08, y, LW - 0.1, 0.15, { fontSize: 6.3, color: C.mut });
 y += 0.18;
-const FW = [1.1, 0.9, 0.9, 0.95, 0.6, 1.4, 0.5];
+const FW = [1.0, 0.95, 0.95, 0.9, 0.45, 1.05, 0.75, 0.45];
+const E = { t: '空', fill: C.s3b, dash: C.s3, color: C.s3, b: true }, EB = { t: '空', fill: C.blue, dash: C.s3, color: C.s3, b: true };
 const ex = [
-  { lab: '②-1 継続など', sub: '未施工・継続-請無・継続-請有・完工繰越',
-    before: [{ t: 'B〜L', color: C.pink }, { t: '11/20' }, { t: '11/30' }, { t: '20万' }, { t: 'P', color: C.pink }, { t: '継続-請有', color: C.pink, b: true, fs: 5.2 }, { t: '' }],
-    after: [{ t: 'B〜L', color: C.pink }, { t: '空', fill: C.s3b, dash: C.s3, color: C.s3, b: true }, { t: '空', fill: C.s3b, dash: C.s3, color: C.s3, b: true }, { t: '空', fill: C.s3b, dash: C.s3, color: C.s3, b: true }, { t: 'P', color: C.pink }, { t: '継続-請有', color: C.pink, b: true, fs: 5.2 }, { t: '' }],
-    note: 'M・N・O を空にする' },
+  { lab: '②-1 継続', sub: '保存した継続の行すべて',
+    before: [{ t: 'B〜L', color: C.pink }, { t: '12/5' }, { t: '12/10' }, { t: '20万' }, { t: 'P', color: C.pink }, { t: '継続', color: C.pink, b: true }, { t: 'VW' }, { t: '' }],
+    after: [{ t: 'B〜L', color: C.pink }, E, E, E, { t: 'P', color: C.pink }, { t: '継続', color: C.pink, b: true }, { t: 'VW' }, { t: '' }],
+    note: 'M・N・O を空にする（フラグは継続のまま）' },
   { lab: '②-2 完工など', sub: '完工・中止・重複',
-    before: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: '' }],
-    after: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: '✓', fill: C.s3, line: C.s3, color: C.white, b: true }],
-    note: 'X に ✓ を付ける' }];
+    before: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: 'VW' }, { t: '' }],
+    after: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: 'VW' }, { t: '✓', fill: C.s3, line: C.s3, color: C.white, b: true }],
+    note: 'X に ✓（中央そろえ）を付ける' },
+  { lab: '②-3 保存月まで', sub: '継続で、行の月が保存した月まで',
+    before: [{ t: 'B〜L', color: C.pink }, { t: '11/20' }, { t: '11/30' }, { t: '20万' }, { t: 'P', color: C.pink }, { t: '継続', color: C.pink, b: true }, { t: 'VW' }, { t: '' }],
+    after: [{ t: 'B〜L', fill: C.blue, fs: 6 }, EB, EB, EB, { t: 'P', fill: C.blue }, EB, { t: 'VW', fill: C.blue }, { t: '', fill: C.blue }],
+    note: 'フラグを空欄、B〜X を水色、文字は黒（I列は青）' }];
 ex.forEach((e, i) => {
-  const ry = y + i * 0.42;
-  txt(`3_例${i + 1}_名前`, [R(e.lab, { bold: true, fontSize: 7.3, color: C.s3, breakLine: true }), R(e.sub, { fontSize: 5.8, color: C.mut })], L0 + 0.08, ry, 1.15, 0.34, { valign: 'top' });
-  cells(`3_例${i + 1}_前`, L0 + 1.25, ry + 0.04, 1.85, 0.24, FW, e.before);
-  txt(`3_例${i + 1}_矢印`, '→', L0 + 3.12, ry + 0.01, 0.22, 0.3, { fontSize: 12, color: C.mut, align: 'center' });
-  cells(`3_例${i + 1}_後`, L0 + 3.36, ry + 0.04, 1.85, 0.24, FW, e.after);
-  txt(`3_例${i + 1}_結果`, e.note, L0 + 3.36, ry + 0.29, 1.85, 0.12, { fontSize: 6.2, bold: true, color: C.s3 });
+  const ry = y + i * 0.4;
+  txt(`3_例${i + 1}_名前`, [R(e.lab, { bold: true, fontSize: 7.3, color: C.s3, breakLine: true }), R(e.sub, { fontSize: 5.8, color: C.mut })], L0 + 0.08, ry, 1.05, 0.36, { valign: 'top' });
+  cells(`3_例${i + 1}_前`, L0 + 1.12, ry + 0.04, 2.05, 0.24, FW, e.before.map(c => Object.assign({ fs: 5.8 }, c)));
+  txt(`3_例${i + 1}_矢印`, '→', L0 + 3.18, ry + 0.01, 0.22, 0.3, { fontSize: 12, color: C.mut, align: 'center' });
+  cells(`3_例${i + 1}_後`, L0 + 3.41, ry + 0.04, 2.05, 0.24, FW, e.after.map(c => Object.assign({ fs: 5.8 }, c)));
+  txt(`3_例${i + 1}_結果`, e.note, L0 + 2.6, ry + 0.29, 2.86, 0.12, { fontSize: 6.2, bold: true, color: C.s3 });
 });
-y += 2 * 0.42 + 0.04;
+y += 3 * 0.4 + 0.04;
 const kw = (LW - 0.2) / 2, kh = S3Y + S3H - 0.08 - y;
 rrect('3_変えない_枠', L0 + 0.08, y, kw, kh, C.soft, ln(C.line));
 txt('3_変えない', [R('変えないもの', { bold: true, fontSize: 7.6, color: C.ink, breakLine: true }),
-  R('・S フラグ（次の月も同じフラグのまま）', { breakLine: true }), R('・行の色・A列の ★×・ポータルの表示', { breakLine: true }),
-  R('・V 請求金額・W 今期累計（前の月の数字のまま）', { breakLine: true }), R('・行は消さない（完工なども main に残る）', { breakLine: true }),
-  R('②-3：保存した行数・空にした行数・✓ を付けた行数・控えの名前を画面に出す', { color: C.mut })],
-  L0 + 0.16, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.7, valign: 'top', paraSpaceAfter: 1 });
+  R('・保存した月より後の行（例：12月）の継続', { breakLine: true }), R('・完工・中止・重複のフラグと行の色、A列の ★×', { breakLine: true }),
+  R('・V・W の数字（前の月のまま）。行は消さない', { breakLine: true }),
+  R('②-4：保存・空にした・✓・水色にした行数と控えの名前を画面に出す', { color: C.mut })],
+  L0 + 0.16, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.5, valign: 'top', paraSpaceAfter: 1 });
 rrect('3_気づき_枠', L0 + 0.12 + kw, y, kw, kh, 'FCEFE5', ln(C.w));
 txt('3_気づき', [R('今の動きで気になる点', { bold: true, fontSize: 7.6, color: C.w, breakLine: true }),
-  R('？-1 ', { bold: true, color: C.w }), R('完工などは main に残り、ポータルにも出続ける', { breakLine: true }),
-  R('？-2 ', { bold: true, color: C.w }), R('継続などのフラグは選び直さないと、翌月も「継続」で保存される', { breakLine: true }),
-  R('？-3 ', { bold: true, color: C.w }), R('V・W は前の月の数字のまま。月ファイルにも入らない', { breakLine: true }),
-  R('？-4 ', { bold: true, color: C.w }), R('X列の ✓ の位置がばらばら（中央にそろえる案）', {})],
-  L0 + 0.2 + kw, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.7, valign: 'top', paraSpaceAfter: 1 });
+  R('？-1 ', { bold: true, color: C.w }), R('完工などは main とポータルに残る', { breakLine: true }),
+  R('？-2 ', { bold: true, color: C.w }), R('空欄の行は次の保存に入らない。続ける工事は「継続」を選び直す', { breakLine: true }),
+  R('？-3 ', { bold: true, color: C.w }), R('V・W は前の月のまま。月ファイルに入らない', { breakLine: true }),
+  R('？-4 ', { bold: true, color: C.w }), R('保存月より後の行の継続は、翌月の保存にも入る', {})],
+  L0 + 0.2 + kw, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.5, valign: 'top', paraSpaceAfter: 1 });
 
-txt('注記', '番号（①-1〜①-9、②-1〜②-3、？-1〜？-4）は「過去インデックス保存の処理仕様」と同じ。セルの日付・金額は例。変更は「1-a」「2-a」のように段階の番号を付けて書くと、あとで GAS と突き合わせやすい。',
+txt('注記', '2026/12/12 の新しいルール（フラグ4種類＋空欄、保存月までの継続は空欄・水色、X列は中央）に合わせた版。セルの日付・金額は例。変更は「1-a」「2-a」のように段階の番号を付けて書くと、あとで GAS と突き合わせやすい。',
   L0, 11.14, W0, 0.28, { fontSize: 6.6, color: C.mut, valign: 'top' });
 
 pres.writeFile({ fileName: '工事インデックス_main_現状の動き.pptx' }).then(f => console.log('wrote', f));

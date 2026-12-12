@@ -68,7 +68,7 @@ function cells(prefix, x, y, w, h, weights, list) {
 
 // ===== 1．フラグを変える =====
 let y = S1Y + 0.38;
-txt('1_表題', 'S列のプルダウン（4種類）で選ぶと、その行の B〜P 列と S列のセルの見た目が変わる', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s1 });
+txt('1_表題', 'S列（4種類）を選ぶと、その行の B〜P・S 列の見た目が変わる（グレーは V〜X 列も）', L0 + 0.08, y, LW - 0.1, 0.18, { fontSize: 7.8, bold: true, color: C.s1 });
 y += 0.22;
 const c1 = [1.45, 1.55, 0.5, 1.85], hx = [L0 + 0.08];
 c1.forEach((w, i) => hx.push(hx[i] + w + 0.03));

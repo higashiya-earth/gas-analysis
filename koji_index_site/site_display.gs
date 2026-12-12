@@ -16,7 +16,7 @@
  *
  * 「サイト表示」には、S列（フラグ）・V列（請求金額）・W列（今期累計）を出さない（中身を消して列を隠す）。
  *
- * 【フラグ】工事Index の S列（フラグ）をプルダウンで選ぶと、その行の B〜P列の書式を変えます（S列のセルの色も同じにする）。
+ * 【フラグ】工事Index の S列（フラグ）をプルダウンで選ぶと、その行の B〜P列の書式を変えます（S列と V〜X列のセルの色も同じにする）。
  *  継続：文字をピンク（セルはもとの色）
  *  空欄（フラグを消す）：元に戻す（文字は黒、セルはもとの色）。I列（作業指示書）の文字は青
  *  完工：セルをグレー　／　中止・重複：セルを濃いグレー
@@ -125,7 +125,7 @@ function menuApplyAllFlags() {
 }
 
 /**
- * first〜last 行の S列を読み、B〜P列の文字色・セルの色を付ける（S列のセルの色も同じにする）
+ * first〜last 行の S列を読み、B〜P列の文字色・セルの色を付ける（S列と V〜X列のセルの色も同じにする）
  *  ・完工・中止・重複：セルをグレーにする。グレーにする直前の色を、S列のセルのメモに「元の色」として残す
  *  ・それ以外（継続・空欄）：
  *      グレーになっている行は、メモの「元の色」に戻す（塗りつぶし無しなら無しに戻す）。
@@ -171,7 +171,10 @@ function applyFlagRows_(sheet, first, last, blankResets) {
 
     const target = sheet.getRange(row, FORMAT_FIRST_COL, 1, width).setFontColor(style.font);
     if (flag === '') sheet.getRange(row, LINK_COL).setFontColor(TEXT_LINK_BLUE);
-    if (style.background || isGray) target.setBackground(background);
+    if (style.background || isGray) {
+      target.setBackground(background);
+      sheet.getRange(row, BILL_OUT_COL, 1, SAVED_COL - BILL_OUT_COL + 1).setBackground(background);   // V・W・X も同じ色に（文字色は変えない）
+    }
     flagCell.setBackground(background);   // フラグのセルも同じ行の色に（文字色は変えない）
     colors[i] = normalizeColor_(background);
     count++;

@@ -178,6 +178,10 @@ test('フラグを選ぶと B〜P列だけ書式が変わる（ピンク・グ�
   assert.deepStrictEqual(rowStyle(w.src, 7), { font: ['#000000', '#000000', '#000000'], bg: ['#D9D9D9', '#D9D9D9', '#D9D9D9'], out: [null, null, '#D9D9D9'] });
   assert.strictEqual(w.src.fonts['7,19'], undefined, 'フラグの文字色を変えた');
   assert.deepStrictEqual(rowStyle(w.src, 8).bg, ['#808080', '#808080', '#808080']);
+  assert.deepStrictEqual([22, 23, 24].map(c => w.src.bgs[`7,${c}`]), ['#D9D9D9', '#D9D9D9', '#D9D9D9'], '完工：V・W・X もグレー');
+  assert.deepStrictEqual([22, 23, 24].map(c => w.src.bgs[`8,${c}`]), ['#808080', '#808080', '#808080'], '中止：V・W・X も濃いグレー');
+  assert.deepStrictEqual([22, 23, 24].map(c => w.src.bgs[`4,${c}`] || null), [null, null, null], '継続：V・W・X は触らない');
+  assert.deepStrictEqual([20, 21].map(c => w.src.bgs[`7,${c}`] || null), [null, null], 'T・U 列を塗った');
   assert.strictEqual(w.ss.getSheetByName('サイト表示'), null, 'フラグの変更ではサイト表示を更新しない');
 });
 
@@ -224,6 +228,7 @@ test('もとの色に戻す：4〜80行目のように行ごと色が付いて�
   setFlag(w, 6, '継続'); gas.onEdit({ range: w.src.getRange(6, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 6).bg, [BLUE, BLUE, BLUE], 'グレーの行を飛ばして、近くの水色に戻す');
   assert.strictEqual(w.src.bgs['6,19'], BLUE, 'S列も同じ色');
+  assert.deepStrictEqual([22, 23, 24].map(c => w.src.bgs[`6,${c}`]), [BLUE, BLUE, BLUE], 'V・W・X も同じ色に戻す');
   setFlag(w, 7, '継続'); gas.onEdit({ range: w.src.getRange(7, 19) });
   assert.strictEqual(w.src.bgs['7,19'], BLUE);
   assert.deepStrictEqual(rowStyle(w.src, 7).font, ['#FF4FA3', '#FF4FA3', '#FF4FA3']);

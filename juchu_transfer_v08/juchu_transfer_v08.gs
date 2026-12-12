@@ -4,9 +4,12 @@
  * 設定ファイル_v08 の内容に従って動きます。ファイル名・シート名・列の対応・担当名は
  * コードに書かず、毎回設定ファイルから読み込みます。
  *
- * 【GAS_Pri】File1 → File2・File4（設定の規則 1)〜5)）
+ * 【GAS_Pri】File1 → File2・File4（設定の規則 1)〜5)）、続けて File2 → File3
  *  フォームから File1 に行が追加されたら、その行を File2（確認_受注一覧）と
  *  File4（確認_工事インデックス）の空いた行へ書き込み、両方に書けたら Copyflag1 に日時を入れる。
+ *  続けて、いま File2 に書いた行だけを File3（受注一覧）の期・月のシートへ書き、Copyflag2 に日時を入れる。
+ *  File3 へ書けなかったとき（期・月のシートが無いなど）は Copyflag2 を空のまま残してメールで知らせる
+ *  （File2・File4 への書き込みはそのまま。あとで「コピー実行」か深夜1時台にコピーされる）。
  *
  * 【GAS_Sec】File2 → File3、File4 → File5・File6・File7
  *  メニュー「カスタムメニュー ＞ コピー実行」、または毎日深夜1時台に、
@@ -33,7 +36,7 @@
 const SETTINGS_FILE_ID = '1NJEMrTL5u0Zs29uAnvP-1I7R_Z3Qn8MTWxIFHonu-Jc';
 
 // この GAS の版。メニューの結果表示と「設定の確認」に出るので、貼り替えたコードが動いているか確かめられる
-const SCRIPT_VERSION = 'v08-深夜条件・月の赤線 2026-12-01';
+const SCRIPT_VERSION = 'v08-フォーム送信で File3 も 2026-12-12';
 const SETTINGS_ID_PROPERTY = 'SETTINGS_FILE_ID_V08';
 
 const SETTINGS_SHEET_NAME = '設定ファイル';
@@ -165,10 +168,11 @@ function processPendingFormRows() {
     for (let row = 2; row <= last; row++) {
       const values = sheet.getRange(row, 1, 1, flagCol).getValues()[0];
       if (isBlank_(values[0]) || !isBlank_(values[flagCol - 1])) continue;
-      processFormRow_(cfg, sheet, row);
+      const r3 = processFormRow_(cfg, sheet, row);
+      if (r3 && r3.errors.length) console.log(resultMessage_(r3));
       count++;
     }
-    console.log(`File2・File4 へ ${count} 件書き込みました。`);
+    console.log(`File2・File4（続けて File3）へ ${count} 件書き込みました。`);
   });
 }
 
@@ -181,15 +185,19 @@ function processPendingFormRows() {
 function onFormSubmitV08(e) {
 
   try {
-    withLock_(() => {
+    const r3 = withLock_(() => {
       const cfg = loadConfig_();
       const sheet = e.range.getSheet();
 
       // 設定のシート名以外（古い回答シートなど）は対象外
-      if (cfg.files[1].sheet && sheet.getName() !== cfg.files[1].sheet) return;
+      if (cfg.files[1].sheet && sheet.getName() !== cfg.files[1].sheet) return null;
 
-      processFormRow_(cfg, sheet, e.range.getRow());
+      return processFormRow_(cfg, sheet, e.range.getRow());
     });
+    if (r3 && r3.errors.length) {
+      notifyError_('GAS_Pri（File2 → File3）でコピーできない行がありました',
+        new Error(resultMessage_(r3) + '\nFile2・File4 には書き込み済みです。File3 は「カスタムメニュー ＞ コピー実行」か、深夜1時台の自動コピーで書かれます。'));
+    }
   } catch (err) {
     notifyError_('GAS_Pri（File1 → File2・File4）でエラー', err);
     throw err;
@@ -197,7 +205,9 @@ function onFormSubmitV08(e) {
 }
 
 /**
- * File1 の1行を File2・File4 に書き込み、Copyflag1 に日時を入れる
+ * File1 の1行を File2・File4 に書き込み、Copyflag1 に日時を入れる。
+ * 続けて、File2 に書いた行だけを File3 へ書く（書けたら Copyflag2 に日時）
+ * @return {{label: string, copied: number, errors: string[]}|null} File3 への結果（書込み済みの行なら null）
  */
 function processFormRow_(cfg, file1Sheet, row) {
 
@@ -206,8 +216,9 @@ function processFormRow_(cfg, file1Sheet, row) {
   const values = file1Sheet.getRange(row, 1, 1, f1.lastCol).getValues()[0].map(v => dateToText_(v, tz1));
 
   // 書込み済み（Copyflag1 あり）の行は二重に書かない
-  if (!isBlank_(values[f1.flagCol - 1])) return;
+  if (!isBlank_(values[f1.flagCol - 1])) return null;
 
+  let file2Row = 0;
   [2, 4].forEach(n => {
     const f = cfg.files[n];
     const sheet = sheetOf_(openFile_(cfg, n), f);
@@ -216,12 +227,17 @@ function processFormRow_(cfg, file1Sheet, row) {
       .map(x => ({ col: x.dest, value: convertFormValue_(x, values, cfg) }))
       .filter(c => c.value !== undefined);
     const head = findNamesRow_(sheet, f);
-    writeCells_(sheet, findWriteRow_(sheet, BLANK_COLS_DEFAULT, head + 1), cells);
+    const row = findWriteRow_(sheet, BLANK_COLS_DEFAULT, head + 1);
+    writeCells_(sheet, row, cells);
+    if (n === 2) file2Row = row;
     if (n === 4) markMonthBordersSafe_(sheet, head, f.colByName['日付'] || 2);
   });
 
   file1Sheet.getRange(row, f1.flagCol).setValue(stamp_());
   SpreadsheetApp.flush();
+
+  // File2 → File3：いま書いた行だけ（ほかの未コピーの行は「コピー実行」・深夜に任せる）
+  return copyFile2_(cfg, file2Row);
 }
 
 /**
@@ -359,8 +375,9 @@ function nightlyCopyV08() {
 
 /**
  * File2 の Copyflag2 が空の行を File3 の期・月のシートへ書く
+ * @param {number=} onlyRow 指定すると File2 のその行だけ（フォーム送信のとき）
  */
-function copyFile2_(cfg) {
+function copyFile2_(cfg, onlyRow) {
 
   const f2 = cfg.files[2], f3 = cfg.files[3];
   const file3 = openFile_(cfg, 3);
@@ -370,7 +387,7 @@ function copyFile2_(cfg) {
     const sheet = requireSheet_(file3, periodSheetName_(values[yearCol - 1], values[monthCol - 1]));
     const cells = f3.fields.map(x => ({ col: x.dest, value: values[x.sources[0] - 1], link: links[x.sources[0] - 1] }));
     writeCells_(sheet, findWriteRow_(sheet, BLANK_COLS_DEFAULT, findNamesRow_(sheet, f3) + 1), cells);
-  }, 'File2 → File3');
+  }, 'File2 → File3', onlyRow);
 }
 
 /**
@@ -483,9 +500,10 @@ function fitWrappedRow_(sheet, row, col) {
 /**
  * 確認用ファイル（File2・File4）の Copyflag が空でデータのある行ごとに write を実行し、
  * 成功した行の Copyflag に日時を入れる
+ * @param {number=} onlyRow 指定すると、その行だけ
  * @return {{label: string, copied: number, errors: string[]}}
  */
-function eachPendingRow_(cfg, n, targetFields, write, label) {
+function eachPendingRow_(cfg, n, targetFields, write, label, onlyRow) {
 
   const f = cfg.files[n];
   const sheet = sheetOf_(openFile_(cfg, n), f);
@@ -503,6 +521,7 @@ function eachPendingRow_(cfg, n, targetFields, write, label) {
 
   rows.forEach((values, i) => {
     const row = headerRow + 1 + i;
+    if (onlyRow && row !== onlyRow) return;
     if (!isBlank_(values[flagCol - 1])) return;
     if (targetFields.every(x => !x.sources[0] || isBlank_(values[x.sources[0] - 1]))) return;
 

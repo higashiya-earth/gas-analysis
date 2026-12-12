@@ -254,7 +254,7 @@ test('GAS_Pri：File2・File4 に書き、Copyflag1 に日時', () => {
 
   // File2：既存1行（4行目）の下の5行目
   same(w.file2.cells[4].slice(0, 10), [11, 8, '岐阜市', '元請', '同業者', 'とび', '市役所前町', '東谷', 100000, 2026]);
-  assert.strictEqual(w.file2.get(5, 11), '', 'Copyflag2 は書かない');
+  assert.ok(isStamp(w.file2.get(5, 11)), 'File3 へ書いたので Copyflag2 に日時');
 
   // File4：既存2行（4〜5行目）の下の6行目
   const r = w.file4.cells[5];
@@ -285,16 +285,43 @@ test('GAS_Pri：担当が空で未登録アドレスなら「無し」、金額�
   same([w.file2.get(5, 8), w.file2.get(5, 9), w.file4.get(6, 5), w.file4.get(6, 19)], ['無し', 1500000, '無し', 1500000]);
 });
 
-test('GAS_Sec：File2→File3（期・月のシート、数式の列は触らない）', () => {
+test('GAS_Pri：フォーム送信で File2→File3 もすぐ書く（期・月のシート、数式の列は触らない）。コピー実行で二重にならない', () => {
   const w = buildWorld();
-  const { gas, alerts } = loadGas(w, 'SET');
+  const { gas, alerts, mails } = loadGas(w, 'SET');
   gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });
-  gas.menuCopyV08();
-  assert.match(alerts[0], /File2 → File3：1 件/);
   same(w.file3Nov.cells[4].slice(0, 9), [11, 8, '岐阜市', '元請', '同業者', 'とび', '市役所前町', '東谷', 100000]);
   assert.strictEqual(w.file3Nov.formulas['5,11'], '=I5+J5');
   assert.ok(isStamp(w.file2.get(5, 11)));
   assert.strictEqual(w.file2.get(4, 11), '2026/10/27 21:33:46', '既存のコピー済み行はそのまま');
+  assert.strictEqual(mails.length, 0);
+  const filled = () => w.file3Nov.cells.filter(r => r && r[0] !== undefined && r[0] !== '').length;
+  const rows3 = filled();
+  gas.menuCopyV08();
+  assert.match(alerts[0], /File2 → File3：0 件/);
+  assert.strictEqual(filled(), rows3, 'File3 に二重に書いた');
+});
+
+test('GAS_Pri：File3 へ書くのはフォームの行だけ（File2 のほかの未コピーの行はコピー実行・深夜に任せる）', () => {
+  const w = buildWorld();
+  w.file2.set(4, 1, 11); w.file2.set(4, 11, '');   // 前からある未コピーの行（11月。File3 に書ける行）
+  const { gas, mails } = loadGas(w, 'SET');
+  const filled = () => w.file3Nov.cells.filter(r => r && r[0] !== undefined && r[0] !== '').length;
+  const rows3 = filled();
+  gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });
+  assert.strictEqual(filled(), rows3 + 1, 'File3 に書いたのは1行だけ');
+  assert.strictEqual(w.file3Nov.get(6, 1) || '', '', 'File2 の4行目まで File3 に書いた');
+  assert.strictEqual(w.file2.get(4, 11), '', 'ほかの行の Copyflag2 を付けた');
+  assert.ok(isStamp(w.file2.get(5, 11)));
+  assert.strictEqual(mails.length, 0);
+});
+
+test('GAS_Pri：手動の「取り込み」（processPendingFormRows）でも File3 へ書く', () => {
+  const w = buildWorld();
+  const { gas } = loadGas(w, 'SET');
+  gas.processPendingFormRows();
+  assert.ok(isStamp(w.file1.get(2, 19)));
+  assert.ok(isStamp(w.file2.get(5, 11)));
+  same(w.file3Nov.cells[4].slice(0, 2), [11, 8]);
 });
 
 test('GAS_Sec：100万円未満は File5 だけ、Copyflag4 を付ける', () => {
@@ -339,10 +366,15 @@ test('GAS_Sec：期・月のシートが無ければ行を残してメール通�
   const { gas, mails } = loadGas(w, 'SET');
   w.file1.cells[1] = formRow({ 0: new Date(2027, 7, 1, 9, 0) });   // 28期8月（未作成）
   gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });
+  assert.strictEqual(mails.length, 1, 'フォーム送信のときに知らせる');
+  assert.match(mails[0], /File2 → File3[\s\S]*28期8月[\s\S]*File2・File4 には書き込み済み/);
+  assert.ok(isStamp(w.file1.get(2, 19)), 'File2・File4 への書き込みは済む');
+  assert.strictEqual(w.file4.get(6, 2), '2027/08/01');
+  assert.strictEqual(w.file2.get(5, 11), '');
   w.file4.set(6, 3, '2600008'); w.file4.set(6, 4, '001');   // 指示書No を入れてから深夜へ
   gas.nightlyCopyV08();
-  assert.strictEqual(mails.length, 1);
-  assert.match(mails[0], /28期8月/);
+  assert.strictEqual(mails.length, 2);
+  assert.match(mails[1], /28期8月/);
   assert.strictEqual(w.file2.get(5, 11), '');
 });
 
@@ -434,7 +466,7 @@ test('タイムゾーンが米国のファイルでも、日付・Copyflag は�
   assert.strictEqual(w.file4.get(6, 2), '2026/11/13', 'File4 の日付が11/12にずれた');
   assert.ok(isStamp(w.file1.get(2, 19)));
   gas.menuCopyV08();
-  assert.match(alerts[0], /v08-深夜条件・月の赤線/);
+  assert.match(alerts[0], /v08-フォーム送信で File3 も/);
   assert.strictEqual(w.file5.get(5, 2), '2026/11/13');
   same(w.file7.cells[4].slice(0, 7), ['', '', '東谷', '岐阜市', '美江寺交差点歩道', '2026/12/12', '横断歩道\n歩道路側帯']);
   assert.ok(isStamp(w.file4.get(6, 21)));
@@ -473,6 +505,8 @@ const pendingWorld = value => {
   const { gas } = loadGas(w, 'SET');
   gas.onFormSubmitV08({ range: w.file1.getRange(2, 1) });   // GAS_Pri は自動転記に関係なく動く
   assert.ok(isStamp(w.file1.get(2, 19)), 'フォーム送信の転記が動いていない');
+  assert.ok(isStamp(w.file2.get(5, 11)), 'フォーム送信で File3 へ書いていない');
+  w.file2.set(5, 11, ''); w.file3Nov.cells.splice(4);   // File3 へまだ書いていない行として深夜・コピー実行を試す
   w.file4.set(6, 3, '2600011'); w.file4.set(6, 4, '099');   // 指示書No を入力済み（深夜コピーの条件）
   return w;
 };
@@ -494,7 +528,7 @@ test('自動転記「無」でも、メニューの「コピー実行」は動�
   gas.menuCopyV08();
   assert.ok(isStamp(w.file4.get(6, 21)), 'Copyflag4 が付かない');
   assert.ok(isStamp(w.file2.get(5, 11)), 'Copyflag2 が付かない');
-  assert.match(alerts[0], /v08-深夜条件・月の赤線/);
+  assert.match(alerts[0], /v08-フォーム送信で File3 も/);
 });
 
 test('自動転記「有」：深夜のコピー実行は今までどおり動く', () => {

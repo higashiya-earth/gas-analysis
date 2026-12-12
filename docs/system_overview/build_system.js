@@ -67,8 +67,8 @@ arrow('矢印_4to7', 4.95, 3.6, 0.35, 0.95);
 s.addShape(pres.shapes.DOWN_ARROW, { objectName: '矢印_5to8', x: 5.6, y: 2.87, w: 0.28, h: 0.2, fill: { color: C.grayLine }, line: { color: C.grayLine } });
 s.addText('過去インデックス保存（月に1回）', T({ objectName: '矢印_5to8_文字', x: 5.93, y: 2.85, w: 1.6, h: 0.24, fontSize: 7.2, color: C.gray, valign: 'middle' }));
 // GAS ラベル
-s.addText([R('GAS_Pri', { bold: true, fontSize: 8.5, color: C.arrow, breakLine: true }), R('フォーム送信で自動コピー', { fontSize: 7.8, color: C.fg })],
-  T({ objectName: 'ラベル_Pri', x: 0.35, y: 3.08, w: 2.1, h: 0.36 }));
+s.addText([R('GAS_Pri', { bold: true, fontSize: 8.5, color: C.arrow, breakLine: true }), R('フォーム送信で自動コピー（File2・File4、続けて File3）', { fontSize: 7.8, color: C.fg })],
+  T({ objectName: 'ラベル_Pri', x: 0.35, y: 3.08, w: 2.1, h: 0.5 }));
 s.addText([R('GAS_Sec', { bold: true, fontSize: 8.5, color: C.arrow, breakLine: true }), R('コピー実行／深夜1時台に自動（条件あり）', { fontSize: 7.8, color: C.fg })],
   T({ objectName: 'ラベル_Sec', x: 2.75, y: 4.15, w: 2.2, h: 0.36 }));
 s.addText([R('ポータル（Googleサイト）', { bold: true, fontSize: 8.5, color: C.accent, breakLine: true }),
@@ -84,8 +84,8 @@ const auto = list => cell(list.map((t, i) => R(t, { color: C.arrow, bold: true, 
 const rows = [
   [hd('ファイル'), hd('メニュー名'), hd('メニューの項目と機能'), hd('自動で動くもの')],
   [cell('File4 確認_工事インデックス_v08', { bold: true }), cell('カスタムメニュー', { bold: true }),
-    items([['コピー実行', 'File2→File3、File4→File5・6・7 へコピー'], ['設定の確認', '7つのファイル・列の対応・GAS の版を表示']]),
-    cell([R('フォーム送信で File2・File4 へ', { color: C.arrow, bold: true, breakLine: true }),
+    items([['コピー実行', 'File4→File5・6・7（File2→File3 の残り）へコピー'], ['設定の確認', '7つのファイル・列の対応・GAS の版を表示']]),
+    cell([R('フォーム送信で File2・File4 へ、続けて File3 へ', { color: C.arrow, bold: true, breakLine: true }),
       R('深夜1時台にコピー実行（条件あり）', { color: C.arrow, bold: true, breakLine: true }),
       R('条件① 設定ファイル_v08 の自動転記＝有', { fontSize: 6.4, color: C.fg, breakLine: true }),
       R('条件② File4 の未コピー行に、日付あり・指示書No 空の行が無い（あれば、その夜はコピーせず、メールで知らせる）', { fontSize: 6.4, color: C.fg, breakLine: true }),
@@ -99,11 +99,11 @@ const rows = [
     items([['今すぐ更新', 'ポータルの月別リンクを作り直す'], ['自動更新を設定', '深夜1時台の自動更新を作る（最初だけ）']]),
     auto(['深夜1時台に月別リンクを更新'])],
   [cell('File3 受注一覧', { bold: true }), cell('（既存のメニュー）', { color: C.muted }),
-    cell('このシステムとは関係なし。コピーは GAS_Sec が自動で書くので、受注一覧のメニューは使わなくてよい', { color: C.red }), cell('―', { align: 'center', color: C.muted })]
+    cell('このシステムとは関係なし。コピーは GAS_Pri（フォーム送信時）が自動で書くので、受注一覧のメニューは使わなくてよい', { color: C.red }), cell('―', { align: 'center', color: C.muted })]
 ];
 s.addTable(rows, { objectName: 'メニュー表', x: 0.3, y: 5.22, w: 7.2, colW: [1.2, 0.8, 3.2, 2.0], rowH: [0.22, 0.72, 0.76, 0.32, 0.34],
   fontFace: FONT, border: { type: 'solid', pt: 0.75, color: C.line }, margin: 0.035 });
-s.addText('設定（ファイル名・列・自動転記の有無）は「設定ファイル_v08」、ポータルの年のフォルダーは「リンク一覧」の設定シートで変える', T({ objectName: '設定の注記', x: 0.3, y: 7.8, w: 7.2, h: 0.24, fontSize: 7.2, color: C.muted, valign: 'middle' }));
+s.addText('設定（ファイル名・列・自動転記の有無）は「設定ファイル_v08」、ポータルの年のフォルダーは「リンク一覧」の設定シートで変える', T({ objectName: '設定の注記', x: 0.3, y: 7.88, w: 7.2, h: 0.24, fontSize: 7.2, color: C.muted, valign: 'middle' }));
 
 // ---- 右：通常業務 ----
 const PX = 7.75, PW = 3.69;
@@ -120,9 +120,9 @@ function block(name, y, h, head, color, items) {
   s.addText(runs, T({ objectName: name, x: PX + 0.3, y, w: PW - 0.42, h, valign: 'top', paraSpaceAfter: 2 }));
 }
 block('業務_毎日', 1.26, 2.05, '毎日（受注があるたび）', C.arrow, [
-  ['1. ', 'Googleフォームで受注を入力（File2・File4 へは自動）'],
+  ['1. ', 'Googleフォームで受注を入力（File2・File4・File3 へは自動）'],
   ['2. ', 'File4 で指示書No・連番を入力し、「作業指示書」にリンク'],
-  ['3. ', 'File4「カスタムメニュー ＞ コピー実行」→ File3・5・6・7'],
+  ['3. ', 'File4「カスタムメニュー ＞ コピー実行」→ File5・6・7'],
   ['', '　押し忘れても深夜1時台に自動（自動転記＝有、指示書No が全部入っているとき）', C.muted],
   ['4. ', 'File5 の S列でフラグを選ぶ（行の色が自動で変わる）'],
   ['5. ', 'ポータルは深夜1時台に自動。急ぐときは「ポータル即時更新」']]);
@@ -165,8 +165,8 @@ const box1 = { fill: { color: 'EEF5EA' } }, box2 = { fill: { color: 'FBEDEC' } }
 const no = (n, f) => D(String(n), Object.assign({ align: 'center', bold: true, fontSize: 10 }, f));
 const g = [
   [H('No'), H('機能'), H('やること'), H('動かし方（青＝手動・緑＝自動）'), H('入れ物')],
-  [no(1, box1), D('GAS_Pri\n受注の書き分け', { bold: true }), D('フォームの回答を File2（確認_受注一覧）・File4（確認_工事インデックス）へ書く。File4 に書いたら月の区切りに赤線'), how([['自', '自動：フォーム送信時']]), D('① 転記 GAS', Object.assign({ bold: true, color: C.green }, box1))],
-  [no(2, box1), D('GAS_Sec\n本番へのコピー', { bold: true }), D('File2→File3（受注一覧）、File4→File5（工事インデックス_main）・File6（100万円以上）・File7（現場詳細）。File5 に書いたら月の区切りに赤線'),
+  [no(1, box1), D('GAS_Pri\n受注の書き分け', { bold: true }), D('フォームの回答を File2（確認_受注一覧）・File4（確認_工事インデックス）へ書き、続けてその行を File3（受注一覧）へ。File4 に書いたら月の区切りに赤線'), how([['自', '自動：フォーム送信時']]), D('① 転記 GAS', Object.assign({ bold: true, color: C.green }, box1))],
+  [no(2, box1), D('GAS_Sec\n本番へのコピー', { bold: true }), D('File2→File3（フォーム送信で書けなかった行）、File4→File5（工事インデックス_main）・File6（100万円以上）・File7（現場詳細）。File5 に書いたら月の区切りに赤線'),
     how([['手', '手動：カスタムメニュー「コピー実行」'], ['自', '自動：深夜1時台（自動転記＝有 かつ 指示書No 未入力の行なし）']]), D('① 転記 GAS', Object.assign({ bold: true, color: C.green }, box1))],
   [no(3, box1), D('設定の確認', { bold: true }), D('7つのファイル・列の対応・GAS の版・今夜の深夜コピーができるかを表示'), how([['手', '手動：カスタムメニュー「設定の確認」']]), D('① 転記 GAS', Object.assign({ bold: true, color: C.green }, box1))],
   [no(4, box2), D('ポータル表示更新', { bold: true }), D('工事Index を見た目ごと「サイト表示」へ写す（A列 ★ の行から下、× は除く。S・V・W・X列は出さない）。写す前に月の区切りに赤線'),

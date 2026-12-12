@@ -443,20 +443,20 @@ test('保存：新しいファイルは保存する行と A〜P 列だけ。main
   assert.ok(old.files.some(f => f.name === '工事インデックス　2026年11月（旧 20261201-0900）'), '同じ名前の古いファイルを移す');
   assert.strictEqual(w.y2026.files.filter(f => f.name === '工事インデックス　2026年11月').length, 1, '新しいファイルは1つだけ');
   assert.match(msg, /保存した行：4行/);
-  // 2回目：X列にチェック済みの完工・中止は保存しない
-  gas.archiveRun('2026-12');
-  assert.strictEqual(w.book.sheets[0].getLastRow(), 3 + 2, '2回目は継続・未施工の2行だけ');
+  // 11月の継続の行は保存後にフラグ空欄。2回目：X列にチェック済みの完工・中止も保存しないので、保存する行が無い
+  assert.deepStrictEqual([m.get(4, 19), m.get(8, 19)], ['', ''], '11月の継続はフラグ空欄');
+  assert.throws(() => gas.archiveRun('2026-12'), /保存する行がありません/);
 });
 
-test('保存後：保存した月より前の継続の行は、フラグを空欄・行を水色（I列は青）に。保存した月の行・前後した日付の行はそのまま', () => {
+test('保存後：保存した月までの継続の行は、フラグを空欄・行を水色（I列は青）に。翌月の行・前後した日付で翌月に入る行はそのまま', () => {
   const w = archiveWorld();
   [[4, '2026/10/05'], [5, '2026/10/20'], [6, '2026/11/02'], [7, '2026/11/03'], [8, '2026/10/30']].forEach(([r, d]) => w.src.set(r, 2, d));
   w.src.set(9, 2, '2026/11/05'); w.src.set(9, 11, '11月の工事3'); w.src.set(9, 19, '継続');
   w.src.notes['4,19'] = '元の色：#c9daf8'; w.src.bgs['4,2'] = '#ffffff';
   const { gas } = load(w);
-  const p = gas.archivePlan('2026-11');
+  const p = gas.archivePlan('2026-10');
   assert.strictEqual(p.reset, 1, '空欄にする行は10月の継続（4行目）だけ');
-  const msg = gas.archiveRun('2026-11');
+  const msg = gas.archiveRun('2026-10');
   const m = w.src;
   assert.strictEqual(m.get(4, 19), '', '10月の継続のフラグを空欄に');
   assert.strictEqual(m.notes['4,19'] || '', '', 'メモを消す');
@@ -464,7 +464,11 @@ test('保存後：保存した月より前の継続の行は、フラグを空�
   assert.deepStrictEqual([2, 9, 16].map(c => m.fonts[`4,${c}`]), ['#000000', '#1155cc', '#000000'], '文字は黒、I列は青');
   assert.deepStrictEqual([m.get(8, 19), m.get(9, 19)], ['継続', '継続'], '11月の区間の行（日付が前後した10/30 も）はそのまま');
   assert.strictEqual(m.get(5, 24), true, '完工は X にチェック（空欄にしない）');
-  assert.match(msg, /2026年11月より前の継続の行 1行/);
+  assert.match(msg, /2026年10月までの継続の行 1行/);
+  const w2 = archiveWorld();
+  [[4, '2026/10/05'], [8, '2026/11/20']].forEach(([r, d]) => w2.src.set(r, 2, d));
+  const g2 = load(w2).gas;
+  assert.strictEqual(g2.archivePlan('2026-11').reset, 2, '保存した月（11月）の継続の行も空欄にする');
   assert.strictEqual(w.book.sheets[0].get(4, 19) === undefined || w.book.sheets[0].getMaxColumns() === 16, true, '月ファイルにはフラグ列を残さない');
 });
 

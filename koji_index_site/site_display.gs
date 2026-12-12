@@ -626,7 +626,7 @@ google.script.run.withSuccessHandler(function(d){
 // メニュー「サブメニュー ＞ 過去インデックス保存」→ 画面で何月分かを選ぶ（最初は今日の先月）→「保存する」
 //  保存する行（新しいファイルへ）：
 //    継続             … 保存し、main の M・N・O 列（完了日・請求日・請求金額）を空にする（翌月用）
-//                        さらに、保存した月より前の月の行は、フラグを空欄にして行を水色（#c9daf8）にする（保存した月の行はそのまま）
+//                        さらに、保存した月とそれより前の月の行は、フラグを空欄にして行を水色（#c9daf8）にする（保存した月より後の行はそのまま）
 //    完工・中止・重複 … 保存し、main の X列（保存済み）にチェック
 //  行の月：B列の日付。日付の順が前後している行は、それまでの一番新しい月（月の区切りの赤線と同じ）
 //  保存しない行：X列にチェック済みの行、フラグが空欄の行、一覧に無いフラグの行
@@ -686,7 +686,7 @@ function archiveRun(ym) {
     const lines = [`「${r.name}」を保存しました。`, `保存先：${r.folder}`,
       `保存した行：${r.saved}行（継続 ${r.carry}行・完工など ${r.done}行）`,
       `main：M・N・O列を空にした行 ${r.carry}行／X列にチェックした行 ${r.done}行`,
-      `main：${r.y}年${r.m}月より前の継続の行 ${r.reset}行を、フラグ空欄・水色にしました`,
+      `main：${r.y}年${r.m}月までの継続の行 ${r.reset}行を、フラグ空欄・水色にしました`,
       `main の控え：${OLD_FOLDER_NAME} に「${r.backup}」`];
     if (r.movedOld) lines.push(`同じ名前の古いファイルは ${OLD_FOLDER_NAME} へ移しました`);
     if (r.createdFolder) lines.push(`フォルダーを新しく作り、リンク一覧の設定シートに追加しました`);
@@ -738,7 +738,7 @@ function archive_(ym) {
   // 5. main を翌月用に（新しいファイルができてから変える）
   rows.carry.forEach(r => CLEAR_COLS.forEach(c => sheet.getRange(r, c).clearContent()));
   rows.done.forEach(r => sheet.getRange(r, SAVED_COL).setValue(true));
-  //    保存した月より前の継続の行：フラグを空欄にし、行を水色に（保存した月の行・それより後の行はそのまま）
+  //    保存した月までの継続の行：フラグを空欄にし、行を水色に（保存した月より後の行はそのまま）
   const older = olderRows_(sheet, rows.carry, y, m);
   older.forEach(r => resetToBlue_(sheet, r));
 
@@ -747,7 +747,7 @@ function archive_(ym) {
 }
 
 /**
- * rows のうち、行の月が y年m月より前の行（B列の日付。順が前後している行は、それまでの一番新しい月）
+ * rows のうち、行の月が y年m月まで（その月を含む）の行（B列の日付。順が前後している行は、それまでの一番新しい月）
  * 日付がまだ一度も出てこない行は対象にしない
  */
 function olderRows_(sheet, rows, y, m) {
@@ -762,7 +762,7 @@ function olderRows_(sheet, rows, y, m) {
     keys.push(maxKey);
   });
   const limit = y * 12 + m;
-  return rows.filter(r => { const k = keys[r - FLAG_FIRST_ROW]; return k > 0 && k < limit; });
+  return rows.filter(r => { const k = keys[r - FLAG_FIRST_ROW]; return k > 0 && k <= limit; });
 }
 
 /** フラグを空欄にし、B〜P列と S列を水色、文字は黒（I列は青）、S列のメモ（元の色）を消す */
@@ -911,7 +911,7 @@ function fail(e){plan.innerHTML='<span class="ng">'+String(e&&e.message||e)+'</s
 function showPlan(p){
   var h='<div>保存先：<b>'+p.folder+'</b></div><div>名前：<b>'+p.name+'</b></div>'
    +'<div>保存する行：継続 <b>'+p.carry+'行</b>（main の M・N・O を空に）／完工・中止・重複 <b>'+p.done+'行</b>（main の X列にチェック）</div>'
-   +'<div>保存後：この月より前の継続 <b>'+p.reset+'行</b>は、main でフラグを空欄にして水色にします（この月の行はそのまま）</div>'
+   +'<div>保存後：この月までの継続 <b>'+p.reset+'行</b>は、main でフラグを空欄にして水色にします（翌月からの行はそのまま）</div>'
    +'<div class="sub">保存しない行：X列チェック済み '+p.checked+'行／フラグ空欄 '+p.blank+'行'+(p.other?'／一覧に無いフラグ '+p.other+'行':'')+'</div>';
   if(p.exists)h+='<div class="warn">⚠ 同じ名前のファイルがあります。古い方は 900_Old_version へ移します</div>';
   if(p.blank)h+='<div class="warn">フラグが空欄の行は保存されません。保存したい行はフラグを入れてから押してください</div>';

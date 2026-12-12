@@ -1,0 +1,217 @@
+<title>過去インデックス保存の早わかり</title>
+<meta name="claude:search" content="工事インデックス_main から過去インデックス（月ファイル）へ保存するときに、どの行がどこへ行き、どの列が空になりチェックが付くかを、セルの絵で見せるA4一枚の早わかり図。処理の順番の帯、行の行き先、列の地図、決めておくことをまとめた一覧。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=BIZ+UDPGothic:wght@700&display=swap">
+<style>
+/* VOICE work：事務所の壁に貼る早わかり表
+   IDEA スプレッドシートのセルそのもの：行を小さなセルの列で描き、保存の前と後でセルがどう変わるかを見せる
+   PICTURE 「行の行き先」：保存前の main の行 → 月ファイル／保存後の main（セルが空になる・✓が付く）
+   COLOUR 白地・墨・紺 #1f4fa3（月ファイル）・緑 #2c7a4b（main の変更）・ピンク #ff4fa3（フラグ文字）・朱 #b5531d（決めること）
+   TYPE BIZ UDPGothic + Noto Sans JP
+   LAYOUT A4縦：見出し → 手順の帯 → 行の行き先（主役・幅いっぱい）→ 列の地図 → 決めること。スマホは縦に積む */
+:root{color-scheme:light dark;--bg:light-dark(#e9ecf1,#101318);--paper:light-dark(#ffffff,#181c23);--ink:light-dark(#1b2130,#e4e8ef);--mut:light-dark(#5b6476,#9aa4b5);--line:light-dark(#cfd6e0,#3a4250);--soft:light-dark(#f3f5f8,#20252e);
+--a:light-dark(#1f4fa3,#8ab2f2);--as:light-dark(#e6edfa,#1d2a42);--b:light-dark(#2c7a4b,#84d3a5);--bs:light-dark(#e3f3e9,#1a3426);--w:light-dark(#b5531d,#f2a674);--ws:light-dark(#fcefe5,#3b2a1f);
+--pink:#ff4fa3;--g1:light-dark(#d9d9d9,#4a4f58);--g2:light-dark(#808080,#6c727c);--cell:light-dark(#ffffff,#232832)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:12px/1.5 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;margin:0;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sheet{max-width:210mm;margin:0 auto;background:var(--paper);border:1px solid var(--line);padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+h1,h2{font-family:"BIZ UDPGothic","Noto Sans JP",sans-serif;margin:0;line-height:1.25}
+h1{font-size:23px}
+h2{font-size:14.5px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+h2 .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:12.5px}
+p{margin:0}
+.mut{color:var(--mut)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:7px}
+.lead{font-size:13px;margin-top:3px}
+/* 手順の帯 */
+.flow{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.15fr);gap:10px}
+.lane{border-radius:6px;padding:7px 9px}
+.lane.l1{background:var(--as)}.lane.l2{background:var(--bs)}
+.lane h3{margin:0 0 5px;font-size:12.5px;font-family:"BIZ UDPGothic",sans-serif}
+.l1 h3{color:var(--a)}.l2 h3{color:var(--b)}
+.steps{display:flex;flex-wrap:wrap;gap:4px;align-items:stretch}
+.st{background:var(--paper);border-radius:4px;padding:3px 6px;font-size:11px;line-height:1.35;display:flex;gap:4px;align-items:flex-start;flex:1 1 auto}
+.st b{font-size:10.5px;white-space:nowrap}
+.l1 .st b{color:var(--a)}.l2 .st b{color:var(--b)}
+.flow .arrow{display:none}
+/* 行の行き先 */
+.fate{display:grid;grid-template-columns:minmax(0,1.25fr) 26px minmax(0,1fr) minmax(0,1.25fr);gap:6px 8px;align-items:center}
+.fh{font-weight:700;font-size:12px;text-align:center;padding:4px;border-radius:4px}
+.fh.m0{background:var(--soft)}.fh.f8{background:var(--as);color:var(--a)}.fh.m1{background:var(--bs);color:var(--b)}
+.lab{font-weight:700;font-size:11.5px;margin-bottom:2px}
+.lab small{font-weight:400;color:var(--mut);font-size:10.5px}
+.row{display:grid;gap:2px;font-size:10px}
+.row.full{grid-template-columns:1.25fr 1fr 1fr 1fr 1fr 1.7fr .6fr}
+.row.arc{grid-template-columns:1.25fr 1fr 1fr 1fr 1fr}
+.c{border:1px solid var(--line);background:var(--cell);height:22px;display:grid;place-items:center;white-space:nowrap;overflow:hidden;border-radius:2px;padding:0 2px}
+.c.pk{color:var(--pink);font-weight:700}
+.c.gr1{background:var(--g1)}.c.gr2{background:var(--g2);color:#fff}
+.c.clr{border:1.5px dashed var(--b);background:var(--bs);color:var(--b);font-weight:700}
+.c.chk{background:var(--b);color:#fff;font-weight:700;border-color:var(--b)}
+.c.flag{font-weight:700}
+.go{font-size:18px;text-align:center;color:var(--mut)}
+.res{font-size:10.5px;margin-top:2px}
+.res.a{color:var(--a)}.res.b{color:var(--b)}.res.n{color:var(--mut)}
+.none{border:1.5px dashed var(--line);border-radius:4px;height:22px;display:grid;place-items:center;color:var(--mut);font-size:11px}
+.same{font-size:11px;color:var(--mut);text-align:center;border:1px solid var(--line);border-radius:4px;height:22px;display:grid;place-items:center}
+.divider{grid-column:1/-1;border-top:1px dotted var(--line)}
+/* 列の地図 */
+.cols{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}
+.k{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:center}
+.k .h{font-weight:700;font-size:11px}
+.k i{display:block;height:16px;border-radius:2px;font-style:normal;font-size:9.5px;line-height:16px;color:#fff;font-weight:700}
+.k .t{font-size:9px;color:var(--mut);line-height:1.15;writing-mode:vertical-rl;text-orientation:upright;height:56px;margin:0 auto;letter-spacing:-.5px}
+.i-cp{background:var(--a)}.i-del{background:var(--g1)}.i-clr{background:var(--b)}.i-chk{background:var(--b)}.i-blank{background:transparent;border:1px dashed var(--line)}
+.rowlab{display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;align-items:center}
+.rowlab span{font-size:10.5px;font-weight:700;text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin-top:6px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:16px;height:11px;border-radius:2px}
+/* 下段 */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.box{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.box.ask{border-color:var(--w);background:var(--ws)}
+.ask h2{color:var(--w)}
+.ask ol{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:3px}
+.safe ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:3px}
+.foot{font-size:10.5px;color:var(--mut)}
+@media(max-width:640px){
+ .sheet{padding:14px}
+ .flow,.two{grid-template-columns:1fr}
+ .fate{grid-template-columns:1fr}
+ .fate .go{transform:rotate(90deg);height:16px}
+ .fh.hd{display:none}
+ .cols{grid-template-columns:repeat(12,minmax(0,1fr))}
+ .rowlab{grid-template-columns:1fr}.rowlab span{text-align:left}
+}
+</style>
+
+<div class="sheet">
+  <header>
+    <div>
+      <h1>過去インデックス保存　早わかり</h1>
+      <p class="lead">工事インデックス_main で「サブメニュー ＞ 過去インデックス保存」を押したとき、<b>行と列がどうなるか</b>の一覧</p>
+    </div>
+    <p class="mut">今の GAS の動き（2026/12/12）</p>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span>押した後の順番</h2>
+    <div class="flow">
+      <div class="lane l1">
+        <h3>① 月ファイルを作る（この間、main は変わらない）</h3>
+        <div class="steps">
+          <div class="st"><b>①-1</b>月を選ぶ（最初は先月）</div>
+          <div class="st"><b>①-2</b>行を振り分ける</div>
+          <div class="st"><b>①-3</b>X列を用意</div>
+          <div class="st"><b>①-4</b>年フォルダーを決める</div>
+          <div class="st"><b>①-5</b>main の控えを 900_Old_version へ</div>
+          <div class="st"><b>①-6</b>同じ名前の古いファイルをどける</div>
+          <div class="st"><b>①-7</b>「工事インデックス　YYYY年M月」を作る</div>
+          <div class="st"><b>①-8</b>保存する行と A〜P 列だけにする</div>
+          <div class="st"><b>①-9</b>年フォルダーへ。ポータルにリンク</div>
+        </div>
+      </div>
+      <div class="lane l2">
+        <h3>② main を翌月用に変える</h3>
+        <div class="steps">
+          <div class="st"><b>②-1</b>継続などの行：M・N・O を空に</div>
+          <div class="st"><b>②-2</b>完工などの行：X に ✓</div>
+          <div class="st"><b>②-3</b>結果を画面に出す</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>行の行き先（S列フラグと X列で決まる）</h2>
+    <p class="mut" style="margin:-2px 0 6px">セルの並び：B〜L 工事の情報｜M 完了日｜N 請求日｜O 請求金額｜P 外注先｜S フラグ｜X 保存済み</p>
+    <div class="fate" id="fate"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>列の地図（A〜X 列）</h2>
+    <div class="rowlab"><span></span><div class="cols" id="colsH"></div></div>
+    <div class="rowlab" style="margin-top:3px"><span>月ファイル</span><div class="cols" id="colsF"></div></div>
+    <div class="rowlab" style="margin-top:3px"><span>main 継続など</span><div class="cols" id="colsC"></div></div>
+    <div class="rowlab" style="margin-top:3px"><span>main 完工など</span><div class="cols" id="colsD"></div></div>
+    <div class="legend">
+      <span><i class="i-cp"></i>月ファイルへ写す（書式・リンクごと）</span>
+      <span><i class="i-del"></i>月ファイルには入れない</span>
+      <span><i class="i-clr"></i>main で空にする／✓を付ける</span>
+      <span><i class="i-blank"></i>そのまま</span>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="box safe">
+      <h2>安心のための仕組み</h2>
+      <ul>
+        <li>保存の前に、main 全体の控えを <b>900_Old_version</b> に作る（やり直し用）</li>
+        <li>同じ月をもう一度保存すると、前のファイルは「（旧 日時）」として 900_Old_version へ</li>
+        <li>main を変えるのは、月ファイルができた<b>後</b>だけ</li>
+        <li>X に ✓ がある行は、次の月から保存されない（二重に保存しない）</li>
+      </ul>
+    </div>
+    <div class="box ask">
+      <h2>決めておきたいこと</h2>
+      <ol>
+        <li><b>？-1</b> 完工などの行は main に残り、ポータルにも出続ける（✓ が付くだけ）</li>
+        <li><b>？-2</b> 継続などのフラグはそのまま。選び直さないと、翌月も「継続」として保存される</li>
+        <li><b>？-3</b> V 請求金額・W 今期累計は前の月の数字のまま。月ファイルにも入らない</li>
+      </ol>
+    </div>
+  </section>
+
+  <p class="foot">番号（①-1〜②-3、？-1〜？-3）は「過去インデックス保存の処理仕様」と同じ。変えるときは番号で指してください。セルの数字は例です。</p>
+</div>
+
+<script>
+{
+  const M = 'M 完了日', N = 'N 請求日', O = 'O 請求金額';
+  const full = (o) => `<div class="row full">
+    <div class="c ${o.cls||''}">B〜L</div>
+    <div class="c ${o.mc||''}">${o.m}</div><div class="c ${o.mc||''}">${o.n}</div><div class="c ${o.mc||''}">${o.o}</div>
+    <div class="c ${o.cls||''}">P</div>
+    <div class="c flag ${o.fc||''}">${o.f}</div>
+    <div class="c ${o.xc||''}">${o.x}</div></div>`;
+  const arc = (o) => `<div class="row arc">
+    <div class="c ${o.cls||''}">B〜L</div>
+    <div class="c">${o.m}</div><div class="c">${o.n}</div><div class="c">${o.o}</div>
+    <div class="c ${o.cls||''}">P</div></div>`;
+  const kinds = [
+    { lab:'継続など', sub:'未施工・継続-請無・継続-請有・完工繰越', f:'継続-請有', fc:'pk', cls:'pk', m:'11/20', n:'11/30', o:'20万', x:'',
+      save:true, after:{ mc:'clr', m:'空', n:'空', o:'空', x:'' }, ra:'保存する', rb:'M・N・O を空にする（②-1）' },
+    { lab:'完工など', sub:'完工・中止・重複', f:'完工', cls:'gr1', fc:'gr1', m:'11/25', n:'11/30', o:'35万', x:'',
+      save:true, after:{ xc:'chk', x:'✓' }, ra:'保存する', rb:'X に ✓ を付ける（②-2）' },
+    { lab:'フラグが空欄', sub:'まだ選んでいない', f:'', m:'', n:'', o:'', x:'', save:false, ra:'保存しない', rb:'何もしない' },
+    { lab:'X に ✓ 済み', sub:'前の月に保存した完工など', f:'完工', cls:'gr1', fc:'gr1', m:'10/15', n:'10/31', o:'15万', x:'✓', xc:'chk',
+      save:false, ra:'保存しない', rb:'何もしない' },
+    { lab:'一覧に無い文字', sub:'打ち間違いなど', f:'完了?', m:'', n:'', o:'', x:'', save:false, ra:'保存しない（画面に数が出る）', rb:'何もしない' }
+  ];
+  const head = `<div class="fh m0 hd">保存前の main</div><div></div><div class="fh f8 hd">月ファイル（File8）</div><div class="fh m1 hd">保存後の main</div>`;
+  const body = kinds.map((k, i) => {
+    const before = full(k);
+    const f8 = k.save ? arc(k) + `<div class="res a">${k.ra}</div>` : `<div class="none">入らない</div><div class="res n">${k.ra}</div>`;
+    const af = k.after ? full(Object.assign({}, k, k.after)) + `<div class="res b">${k.rb}</div>`
+                       : `<div class="same">変わらない</div><div class="res n">${k.rb}</div>`;
+    return (i ? '<div class="divider"></div>' : '') +
+      `<div><div class="lab">${k.lab} <small>${k.sub}</small></div>${before}</div>
+       <div class="go">→</div><div>${f8}</div><div>${af}</div>`;
+  }).join('');
+  document.getElementById('fate').innerHTML = head + body;
+
+  const L = 'ABCDEFGHIJKLMNOPQRSTUVWX'.split('');
+  const names = {A:'目印★×',B:'日付',C:'指示書No',D:'連番',E:'担当者',F:'元請業者',G:'担当者',H:'締日',I:'リンク先',J:'工事個所',K:'工事名',L:'予定日',M:'完了日',N:'請求日',O:'請求金額',P:'外注先',Q:'',R:'',S:'フラグ',T:'',U:'',V:'請求金額',W:'今期累計',X:'保存済み'};
+  const cell = (c, cls, mark) => `<div class="k"><i class="${cls}">${mark||''}</i></div>`;
+  const f = L.map(c => cell(c, c === 'A' ? 'i-del' : (c <= 'P' ? 'i-cp' : 'i-del'), c === 'A' ? '空' : ''));
+  const carry = L.map(c => cell(c, 'MNO'.includes(c) ? 'i-clr' : 'i-blank', 'MNO'.includes(c) ? '空' : ''));
+  const done = L.map(c => cell(c, c === 'X' ? 'i-chk' : 'i-blank', c === 'X' ? '✓' : ''));
+  const nameRow = L.map(c => `<div class="k"><span class="h">${c}</span><span class="t">${names[c] || '―'}</span></div>`).join('');
+  document.getElementById('colsH').innerHTML = nameRow;
+  document.getElementById('colsF').innerHTML = f.join('');
+  document.getElementById('colsC').innerHTML = carry.join('');
+  document.getElementById('colsD').innerHTML = done.join('');
+}
+</script>

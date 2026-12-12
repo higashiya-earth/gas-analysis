@@ -170,7 +170,7 @@ const rowStyle = (sh, row) => ({ font: [2, 9, 16].map(c => sh.fonts[`${row},${c}
 
 test('フラグを選ぶと B〜P列だけ書式が変わる（ピンク・グレー・濃いグレー）', () => {
   const w = world(); const { gas } = load(w);
-  [['継続-請無', 4], ['継続-請有', 5], ['完工繰越', 6], ['完工', 7], ['中止', 8]].forEach(([f, row]) => { setFlag(w, row, f); gas.onEdit({ range: w.src.getRange(row, 19) }); });
+  [['継続', 4], ['継続', 5], ['継続', 6], ['完工', 7], ['中止', 8]].forEach(([f, row]) => { setFlag(w, row, f); gas.onEdit({ range: w.src.getRange(row, 19) }); });
   const P = '#FF4FA3';
   assert.deepStrictEqual(rowStyle(w.src, 4), { font: [P, P, P], bg: [null, null, null], out: [null, null, null] });
   assert.deepStrictEqual(rowStyle(w.src, 6).font, [P, P, P]);
@@ -180,26 +180,28 @@ test('フラグを選ぶと B〜P列だけ書式が変わる（ピンク・グ�
   assert.strictEqual(w.ss.getSheetByName('サイト表示'), null, 'フラグの変更ではサイト表示を更新しない');
 });
 
-test('「未施工」は文字ピンク（グレーはもとの色に戻す）、空欄にすると元に戻す（文字は黒）。一覧に無い値・旧名「工事完了」は触らない', () => {
+test('「継続」は文字ピンク（グレーはもとの色に戻す）、空欄にすると元に戻す（文字は黒・I列は青）。一覧に無い値・旧名「工事完了」「未施工」は触らない', () => {
   const w = world(); const { gas } = load(w);
   setFlag(w, 5, '完工'); gas.onEdit({ range: w.src.getRange(5, 19) });
-  setFlag(w, 5, '未施工'); gas.onEdit({ range: w.src.getRange(5, 19) });
+  setFlag(w, 5, '継続'); gas.onEdit({ range: w.src.getRange(5, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 5), { font: ['#FF4FA3', '#FF4FA3', '#FF4FA3'], bg: [null, null, null], out: [null, null, null] });
   setFlag(w, 5, ''); gas.onEdit({ range: w.src.getRange(5, 19) });
-  assert.deepStrictEqual(rowStyle(w.src, 5).font, ['#000000', '#000000', '#000000']);
+  assert.deepStrictEqual(rowStyle(w.src, 5).font, ['#000000', '#1155cc', '#000000'], '空欄：文字は黒、I列は青');
+  setFlag(w, 9, '未施工'); gas.onEdit({ range: w.src.getRange(9, 19) });
+  assert.deepStrictEqual(rowStyle(w.src, 9).font, [null, null, null], '旧名「未施工」で書式が変わった');
   setFlag(w, 8, '工事完了'); gas.onEdit({ range: w.src.getRange(8, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 8).font, [null, null, null], '旧名で書式が変わった');
-  setFlag(w, 6, '完工繰越'); gas.onEdit({ range: w.src.getRange(6, 19) });
+  setFlag(w, 6, '継続'); gas.onEdit({ range: w.src.getRange(6, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 6).font, ['#FF4FA3', '#FF4FA3', '#FF4FA3']);
   setFlag(w, 6, ''); gas.onEdit({ range: w.src.getRange(6, 19) });
-  assert.deepStrictEqual(rowStyle(w.src, 6).font, ['#000000', '#000000', '#000000']);
+  assert.deepStrictEqual(rowStyle(w.src, 6).font, ['#000000', '#1155cc', '#000000']);
   setFlag(w, 7, 'その他'); gas.onEdit({ range: w.src.getRange(7, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 7).font, [null, null, null]);
 });
 
 test('複数行の貼り付け・メニューの付け直しでもまとめて書式を付ける。見出し行は触らない', () => {
   const w = world(); const { gas, alerts } = load(w);
-  setFlag(w, 4, '重複'); setFlag(w, 5, '継続-請有');
+  setFlag(w, 4, '重複'); setFlag(w, 5, '継続');
   gas.onEdit({ range: w.src.getRange(1, 17, 5, 3) });   // Q〜S列の1〜5行目に貼り付け
   assert.deepStrictEqual(rowStyle(w.src, 4).bg, ['#808080', '#808080', '#808080']);
   assert.deepStrictEqual(rowStyle(w.src, 5).font, ['#FF4FA3', '#FF4FA3', '#FF4FA3']);
@@ -218,10 +220,10 @@ test('もとの色に戻す：4〜80行目のように行ごと色が付いて�
   setFlag(w, 6, '完工'); gas.onEdit({ range: w.src.getRange(6, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 6).bg, ['#D9D9D9', '#D9D9D9', '#D9D9D9']);
   setFlag(w, 5, '中止'); gas.onEdit({ range: w.src.getRange(5, 19) });   // 上の行もグレーにする
-  setFlag(w, 6, '未施工'); gas.onEdit({ range: w.src.getRange(6, 19) });
+  setFlag(w, 6, '継続'); gas.onEdit({ range: w.src.getRange(6, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 6).bg, [BLUE, BLUE, BLUE], 'グレーの行を飛ばして、近くの水色に戻す');
   assert.strictEqual(w.src.bgs['6,19'], BLUE, 'S列も同じ色');
-  setFlag(w, 7, '継続-請有'); gas.onEdit({ range: w.src.getRange(7, 19) });
+  setFlag(w, 7, '継続'); gas.onEdit({ range: w.src.getRange(7, 19) });
   assert.strictEqual(w.src.bgs['7,19'], BLUE);
   assert.deepStrictEqual(rowStyle(w.src, 7).font, ['#FF4FA3', '#FF4FA3', '#FF4FA3']);
 });
@@ -241,10 +243,10 @@ test('塗りつぶし無しの行は、完工 → 空欄・未施工で塗りつ
   setFlag(w, 4, '完工'); gas.onEdit({ range: w.src.getRange(4, 19) });
   setFlag(w, 4, '中止'); gas.onEdit({ range: w.src.getRange(4, 19) });
   assert.strictEqual(w.src.notes['4,19'], '元の色：#c9daf8');
-  setFlag(w, 4, '未施工'); gas.onEdit({ range: w.src.getRange(4, 19) });
+  setFlag(w, 4, '継続'); gas.onEdit({ range: w.src.getRange(4, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 4).bg, [BLUE, BLUE, BLUE]);
   // グレーでない行のピンクへの切り替えは、セルの色を変えない
-  setFlag(w, 4, '継続-請無'); gas.onEdit({ range: w.src.getRange(4, 19) });
+  setFlag(w, 4, '継続'); gas.onEdit({ range: w.src.getRange(4, 19) });
   assert.deepStrictEqual(rowStyle(w.src, 4).bg, [BLUE, BLUE, BLUE]);
 });
 
@@ -385,11 +387,11 @@ function archiveWorld() {
   const src = w.src;
   src.maxCols = 23;   // X列はまだ無い
   const set = (r, flag, mno) => { src.set(r, 19, flag); [13, 14, 15].forEach((c, i) => src.set(r, c, mno[i])); };
-  set(4, '継続-請有', ['2026/11/10', '2026/11/30', 300000]);
+  set(4, '継続', ['2026/11/10', '2026/11/30', 300000]);
   set(5, '完工', ['2026/11/12', '2026/11/30', 150000]);
   set(6, '', ['', '', '']);
   set(7, '中止', ['', '', '']);
-  set(8, '未施工', ['', '', '']);
+  set(8, '継続', ['', '', '']);
   src.bgs['5,2'] = '#d9d9d9';   // 完工の行はグレー
   w.ss.getName = () => '工事インデックス_main'; w.ss.getId = () => 'MAIN';
   w.copies = [];
@@ -444,6 +446,26 @@ test('保存：新しいファイルは保存する行と A〜P 列だけ。main
   // 2回目：X列にチェック済みの完工・中止は保存しない
   gas.archiveRun('2026-12');
   assert.strictEqual(w.book.sheets[0].getLastRow(), 3 + 2, '2回目は継続・未施工の2行だけ');
+});
+
+test('保存後：保存した月より前の継続の行は、フラグを空欄・行を水色（I列は青）に。保存した月の行・前後した日付の行はそのまま', () => {
+  const w = archiveWorld();
+  [[4, '2026/10/05'], [5, '2026/10/20'], [6, '2026/11/02'], [7, '2026/11/03'], [8, '2026/10/30']].forEach(([r, d]) => w.src.set(r, 2, d));
+  w.src.set(9, 2, '2026/11/05'); w.src.set(9, 11, '11月の工事3'); w.src.set(9, 19, '継続');
+  w.src.notes['4,19'] = '元の色：#c9daf8'; w.src.bgs['4,2'] = '#ffffff';
+  const { gas } = load(w);
+  const p = gas.archivePlan('2026-11');
+  assert.strictEqual(p.reset, 1, '空欄にする行は10月の継続（4行目）だけ');
+  const msg = gas.archiveRun('2026-11');
+  const m = w.src;
+  assert.strictEqual(m.get(4, 19), '', '10月の継続のフラグを空欄に');
+  assert.strictEqual(m.notes['4,19'] || '', '', 'メモを消す');
+  assert.deepStrictEqual([2, 9, 16, 19].map(c => m.bgs[`4,${c}`]), ['#c9daf8', '#c9daf8', '#c9daf8', '#c9daf8'], '行を水色に');
+  assert.deepStrictEqual([2, 9, 16].map(c => m.fonts[`4,${c}`]), ['#000000', '#1155cc', '#000000'], '文字は黒、I列は青');
+  assert.deepStrictEqual([m.get(8, 19), m.get(9, 19)], ['継続', '継続'], '11月の区間の行（日付が前後した10/30 も）はそのまま');
+  assert.strictEqual(m.get(5, 24), true, '完工は X にチェック（空欄にしない）');
+  assert.match(msg, /2026年11月より前の継続の行 1行/);
+  assert.strictEqual(w.book.sheets[0].get(4, 19) === undefined || w.book.sheets[0].getMaxColumns() === 16, true, '月ファイルにはフラグ列を残さない');
 });
 
 test('2028年など設定に無い年は「2028年・2029年工事インデックス ＞ 2028年 工事インデックス」を作り、設定シートに足す', () => {

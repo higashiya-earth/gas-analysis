@@ -48,6 +48,7 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
 .c.pk{color:var(--pink);font-weight:700}
 .c.gr1{background:var(--g1)}.c.gr2{background:var(--g2);color:#fff}
 .c.clr{border:1.5px dashed var(--b);background:var(--bs);color:var(--b);font-weight:700}
+.c.bl{background:light-dark(#c9daf8,#2a3a5c)}.c.blc{border:1.5px dashed var(--b);background:light-dark(#c9daf8,#2a3a5c);color:var(--b);font-weight:700}
 .c.chk{background:var(--b);color:#fff;font-weight:700;border-color:var(--b)}
 .c.flag{font-weight:700}
 .go{font-size:18px;text-align:center;color:var(--mut)}
@@ -62,8 +63,8 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
 .k .h{font-weight:700;font-size:11px}
 .k i{display:block;height:16px;border-radius:2px;font-style:normal;font-size:9.5px;line-height:16px;color:#fff;font-weight:700}
 .k .t{font-size:9px;color:var(--mut);line-height:1.15;writing-mode:vertical-rl;text-orientation:upright;height:56px;margin:0 auto;letter-spacing:-.5px}
-.i-cp{background:var(--a)}.i-del{background:var(--g1)}.i-clr{background:var(--b)}.i-chk{background:var(--b)}.i-blank{background:transparent;border:1px dashed var(--line)}
-.rowlab{display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;align-items:center}
+.i-bl{background:light-dark(#c9daf8,#2a3a5c);color:var(--ink)!important}.i-cp{background:var(--a)}.i-del{background:var(--g1)}.i-clr{background:var(--b)}.i-chk{background:var(--b)}.i-blank{background:transparent;border:1px dashed var(--line)}
+.rowlab{display:grid;grid-template-columns:112px minmax(0,1fr);gap:6px;align-items:center}
 .rowlab span{font-size:10.5px;font-weight:700;text-align:right}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin-top:6px}
 .legend span{display:flex;align-items:center;gap:5px}
@@ -93,7 +94,7 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
       <h1>過去インデックス保存　早わかり</h1>
       <p class="lead">工事インデックス_main で「サブメニュー ＞ 過去インデックス保存」を押したとき、<b>行と列がどうなるか</b>の一覧</p>
     </div>
-    <p class="mut">今の GAS の動き（2026/12/12）</p>
+    <p class="mut">今の GAS の動き（2026/12/12、新しいフラグのルール）</p>
   </header>
 
   <section>
@@ -116,8 +117,9 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
       <div class="lane l2">
         <h3>② main を翌月用に変える</h3>
         <div class="steps">
-          <div class="st"><b>②-1</b>継続などの行：M・N・O を空に</div>
-          <div class="st"><b>②-2</b>完工などの行：X に ✓</div>
+          <div class="st"><b>②-1</b>継続の行：M・N・O を空に</div>
+          <div class="st"><b>②-2</b>完工などの行：X に ✓（中央）</div>
+          <div class="st"><b>②-4</b>保存した月までの継続：フラグ空欄・水色</div>
           <div class="st"><b>②-3</b>結果を画面に出す</div>
         </div>
       </div>
@@ -134,12 +136,14 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
     <h2><span class="n">3</span>列の地図（A〜X 列）</h2>
     <div class="rowlab"><span></span><div class="cols" id="colsH"></div></div>
     <div class="rowlab" style="margin-top:3px"><span>月ファイル</span><div class="cols" id="colsF"></div></div>
-    <div class="rowlab" style="margin-top:3px"><span>main 継続など</span><div class="cols" id="colsC"></div></div>
+    <div class="rowlab" style="margin-top:3px"><span>main 継続（月より後）</span><div class="cols" id="colsC"></div></div>
+    <div class="rowlab" style="margin-top:3px"><span>main 継続（月まで）</span><div class="cols" id="colsR"></div></div>
     <div class="rowlab" style="margin-top:3px"><span>main 完工など</span><div class="cols" id="colsD"></div></div>
     <div class="legend">
       <span><i class="i-cp"></i>月ファイルへ写す（書式・リンクごと）</span>
       <span><i class="i-del"></i>月ファイルには入れない</span>
       <span><i class="i-clr"></i>main で空にする／✓を付ける</span>
+      <span><i class="i-bl"></i>main で水色にする（②-4）</span>
       <span><i class="i-blank"></i>そのまま</span>
     </div>
   </section>
@@ -158,13 +162,13 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
       <h2>決めておきたいこと</h2>
       <ol>
         <li><b>？-1</b> 完工などの行は main に残り、ポータルにも出続ける（✓ が付くだけ）</li>
-        <li><b>？-2</b> 継続などのフラグはそのまま。選び直さないと、翌月も「継続」として保存される</li>
+        <li><b>？-2</b> 空欄になった行は次の保存に入らない。続ける工事は保存の前に「継続」を選び直す。保存した月より後の行の継続は、翌月の保存にも入る</li>
         <li><b>？-3</b> V 請求金額・W 今期累計は前の月の数字のまま。月ファイルにも入らない</li>
       </ol>
     </div>
   </section>
 
-  <p class="foot">番号（①-1〜②-3、？-1〜？-3）は「過去インデックス保存の処理仕様」と同じ。変えるときは番号で指してください。セルの数字は例です。</p>
+  <p class="foot">番号（①-1〜②-4、？-1〜？-3）は「過去インデックス保存の処理仕様」と同じ。②-4 は ②-3 の前に動きます。フラグは「継続・完工・中止・重複」と空欄。変えるときは番号で指してください。セルの数字は例です。</p>
 </div>
 
 <script>
@@ -175,20 +179,22 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
     <div class="c ${o.mc||''}">${o.m}</div><div class="c ${o.mc||''}">${o.n}</div><div class="c ${o.mc||''}">${o.o}</div>
     <div class="c ${o.cls||''}">P</div>
     <div class="c flag ${o.fc||''}">${o.f}</div>
-    <div class="c ${o.xc||''}">${o.x}</div></div>`;
+    <div class="c ${o.xc||o.bg||''}">${o.x}</div></div>`;
   const arc = (o) => `<div class="row arc">
     <div class="c ${o.cls||''}">B〜L</div>
     <div class="c">${o.m}</div><div class="c">${o.n}</div><div class="c">${o.o}</div>
     <div class="c ${o.cls||''}">P</div></div>`;
   const kinds = [
-    { lab:'継続など', sub:'未施工・継続-請無・継続-請有・完工繰越', f:'継続-請有', fc:'pk', cls:'pk', m:'11/20', n:'11/30', o:'20万', x:'',
-      save:true, after:{ mc:'clr', m:'空', n:'空', o:'空', x:'' }, ra:'保存する', rb:'M・N・O を空にする（②-1）' },
+    { lab:'継続（保存した月まで）', sub:'行の月が保存した月か、それより前', f:'継続', fc:'pk', cls:'pk', m:'11/20', n:'11/30', o:'20万', x:'',
+      save:true, after:{ cls:'bl', fc:'blc', f:'空', mc:'blc', m:'空', n:'空', o:'空', x:'', bg:'bl' }, ra:'保存する', rb:'M・N・O を空に（②-1）、フラグ空欄・B〜X を水色（②-4）' },
+    { lab:'継続（保存した月より後）', sub:'例：11月を保存したときの12月の行', f:'継続', fc:'pk', cls:'pk', m:'12/5', n:'12/10', o:'20万', x:'',
+      save:true, after:{ mc:'clr', m:'空', n:'空', o:'空', x:'' }, ra:'保存する', rb:'M・N・O を空にする（②-1）。フラグは継続のまま' },
     { lab:'完工など', sub:'完工・中止・重複', f:'完工', cls:'gr1', fc:'gr1', m:'11/25', n:'11/30', o:'35万', x:'',
-      save:true, after:{ xc:'chk', x:'✓' }, ra:'保存する', rb:'X に ✓ を付ける（②-2）' },
-    { lab:'フラグが空欄', sub:'まだ選んでいない', f:'', m:'', n:'', o:'', x:'', save:false, ra:'保存しない', rb:'何もしない' },
+      save:true, after:{ xc:'chk', x:'✓' }, ra:'保存する', rb:'X に ✓ を中央に付ける（②-2）' },
+    { lab:'フラグが空欄', sub:'まだ選んでいない・前の保存で空欄になった', f:'', m:'', n:'', o:'', x:'', save:false, ra:'保存しない', rb:'何もしない' },
     { lab:'X に ✓ 済み', sub:'前の月に保存した完工など', f:'完工', cls:'gr1', fc:'gr1', m:'10/15', n:'10/31', o:'15万', x:'✓', xc:'chk',
       save:false, ra:'保存しない', rb:'何もしない' },
-    { lab:'一覧に無い文字', sub:'打ち間違いなど', f:'完了?', m:'', n:'', o:'', x:'', save:false, ra:'保存しない（画面に数が出る）', rb:'何もしない' }
+    { lab:'一覧に無い文字', sub:'打ち間違い・前の名前「未施工」など', f:'未施工', m:'', n:'', o:'', x:'', save:false, ra:'保存しない（画面に数が出る）', rb:'何もしない' }
   ];
   const head = `<div class="fh m0 hd">保存前の main</div><div></div><div class="fh f8 hd">月ファイル（File8）</div><div class="fh m1 hd">保存後の main</div>`;
   const body = kinds.map((k, i) => {
@@ -207,11 +213,13 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
   const cell = (c, cls, mark) => `<div class="k"><i class="${cls}">${mark||''}</i></div>`;
   const f = L.map(c => cell(c, c === 'A' ? 'i-del' : (c <= 'P' ? 'i-cp' : 'i-del'), c === 'A' ? '空' : ''));
   const carry = L.map(c => cell(c, 'MNO'.includes(c) ? 'i-clr' : 'i-blank', 'MNO'.includes(c) ? '空' : ''));
+  const reset = L.map(c => cell(c, 'MNOS'.includes(c) ? 'i-clr' : ((c >= 'B' && c <= 'P') || 'VWX'.includes(c)) ? 'i-bl' : 'i-blank', 'MNOS'.includes(c) ? '空' : ''));
   const done = L.map(c => cell(c, c === 'X' ? 'i-chk' : 'i-blank', c === 'X' ? '✓' : ''));
   const nameRow = L.map(c => `<div class="k"><span class="h">${c}</span><span class="t">${names[c] || '―'}</span></div>`).join('');
   document.getElementById('colsH').innerHTML = nameRow;
   document.getElementById('colsF').innerHTML = f.join('');
   document.getElementById('colsC').innerHTML = carry.join('');
+  document.getElementById('colsR').innerHTML = reset.join('');
   document.getElementById('colsD').innerHTML = done.join('');
 }
 </script>

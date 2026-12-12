@@ -163,7 +163,7 @@ const ex = [
     before: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: 'VW' }, { t: '' }],
     after: [{ t: 'B〜L', fill: C.g1 }, { t: '11/25' }, { t: '11/30' }, { t: '35万' }, { t: 'P', fill: C.g1 }, { t: '完工', fill: C.g1, b: true }, { t: 'VW' }, { t: '✓', fill: C.s3, line: C.s3, color: C.white, b: true }],
     note: 'X に ✓（中央そろえ）を付ける' },
-  { lab: '②-3 保存月まで', sub: '継続で、行の月が保存した月まで',
+  { lab: '②-4 保存月まで', sub: '継続で、行の月が保存した月まで',
     before: [{ t: 'B〜L', color: C.pink }, { t: '11/20' }, { t: '11/30' }, { t: '20万' }, { t: 'P', color: C.pink }, { t: '継続', color: C.pink, b: true }, { t: 'VW' }, { t: '' }],
     after: [{ t: 'B〜L', fill: C.blue, fs: 6 }, EB, EB, EB, { t: 'P', fill: C.blue }, EB, { t: 'VW', fill: C.blue }, { t: '', fill: C.blue }],
     note: 'フラグを空欄、B〜X を水色、文字は黒（I列は青）' }];
@@ -181,7 +181,7 @@ rrect('3_変えない_枠', L0 + 0.08, y, kw, kh, C.soft, ln(C.line));
 txt('3_変えない', [R('変えないもの', { bold: true, fontSize: 7.6, color: C.ink, breakLine: true }),
   R('・保存した月より後の行（例：12月）の継続', { breakLine: true }), R('・完工・中止・重複のフラグと行の色、A列の ★×', { breakLine: true }),
   R('・V・W の数字（前の月のまま）。行は消さない', { breakLine: true }),
-  R('②-4：保存・空にした・✓・水色にした行数と控えの名前を画面に出す', { color: C.mut })],
+  R('②-3：保存・空にした・✓・水色にした行数と控えの名前を画面に出す', { color: C.mut })],
   L0 + 0.16, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.5, valign: 'top', paraSpaceAfter: 1 });
 rrect('3_気づき_枠', L0 + 0.12 + kw, y, kw, kh, 'FCEFE5', ln(C.w));
 txt('3_気づき', [R('今の動きで気になる点', { bold: true, fontSize: 7.6, color: C.w, breakLine: true }),
@@ -191,7 +191,7 @@ txt('3_気づき', [R('今の動きで気になる点', { bold: true, fontSize: 
   R('？-4 ', { bold: true, color: C.w }), R('保存月より後の行の継続は、翌月の保存にも入る', {})],
   L0 + 0.2 + kw, y + 0.05, kw - 0.14, kh - 0.08, { fontSize: 6.5, valign: 'top', paraSpaceAfter: 1 });
 
-txt('注記', '2026/12/12 の新しいルール（フラグ4種類＋空欄、保存月までの継続は空欄・水色、X列は中央）に合わせた版。セルの日付・金額は例。変更は「1-a」「2-a」のように段階の番号を付けて書くと、あとで GAS と突き合わせやすい。',
+txt('注記', '番号（①-1〜①-9、②-1〜②-4）は「過去インデックス保存の処理仕様」と同じ（②-4 は ②-3 の前に動く）。2026/12/12 の新しいルールの版。セルの日付・金額は例。変更は「1-a」「2-a」のように段階の番号を付けて書くと、あとで GAS と突き合わせやすい。',
   L0, 11.14, W0, 0.28, { fontSize: 6.6, color: C.mut, valign: 'top' });
 
 pres.writeFile({ fileName: '工事インデックス_main_現状の動き.pptx' }).then(f => console.log('wrote', f));

@@ -126,23 +126,24 @@ block('業務_毎日', 1.26, 2.05, '毎日（受注があるたび）', C.arrow,
   ['', '　押し忘れても深夜1時台に自動（自動転記＝有、指示書No が全部入っているとき）', C.muted],
   ['4. ', 'File5 の S列でフラグを選ぶ（行の色が自動で変わる）'],
   ['5. ', 'ポータルは深夜1時台に自動。急ぐときは「ポータル即時更新」']]);
-block('業務_毎月', 3.38, 1.75, '毎月（月が替わったら）', C.pink, [
-  ['1. ', 'File5 のすべての行にフラグを入れる'],
+block('業務_毎月', 3.38, 1.62, '毎月（月が替わったら）', C.pink, [
+  ['1. ', 'File5 の行にフラグ（継続・完工・中止・重複）を入れる。空欄は保存されない'],
   ['2. ', '「サブメニュー ＞ 請求金額更新」→ 締める月を選ぶ'],
   ['3. ', '「サブメニュー ＞ 過去インデックス保存」→ 先月を確認して保存'],
   ['4. ', '新しい月の請求は「請求金額更新」で新しい月を選んで計算']]);
 
 // 過去インデックス保存の条件
-s.addText('過去インデックスへ保存する条件（File5 の S列）', T({ objectName: '保存条件_見出し', x: PX + 0.15, y: 5.2, w: PW - 0.3, h: 0.24, fontSize: 9.5, bold: true, color: C.gray, valign: 'middle' }));
+s.addText('過去インデックスへ保存する条件（File5 の S列）', T({ objectName: '保存条件_見出し', x: PX + 0.15, y: 5.06, w: PW - 0.3, h: 0.24, fontSize: 9.5, bold: true, color: C.gray, valign: 'middle' }));
 const ch = t => ({ text: t, options: { bold: true, fontSize: 7.4, color: 'FFFFFF', fill: { color: C.gray }, align: 'center', valign: 'middle' } });
 const cc = (t, o = {}) => ({ text: t, options: Object.assign({ fontSize: 7.3, color: C.fg, valign: 'middle' }, o) });
 s.addTable([
   [ch('フラグ'), ch('File8'), ch('File5（翌月用）')],
-  [cc('未施工・継続-請無・継続-請有・完工繰越', { color: 'D63384', bold: true }), cc('保存', { align: 'center', bold: true }), cc('M・N・O を空に')],
-  [cc('完工・中止・重複', { bold: true }), cc('保存', { align: 'center', bold: true }), cc('X列にチェック')],
-  [cc('空欄、X列にチェック済み', { color: C.muted }), cc('保存しない', { align: 'center', color: C.red, bold: true }), cc('そのまま', { color: C.muted })]
-], { objectName: '保存条件表', x: PX + 0.15, y: 5.46, w: PW - 0.3, colW: [1.7, 0.62, 1.07], rowH: [0.2, 0.34, 0.24, 0.24], fontFace: FONT, border: { type: 'solid', pt: 0.75, color: C.line }, margin: 0.03 });
-s.addText('保存の前に File5 の控えを 900_Old_version に残す。ファイル名は「工事インデックス　YYYY年M月」', T({ objectName: '保存条件_注記', x: PX + 0.15, y: 6.55, w: PW - 0.3, h: 0.32, fontSize: 7.2, color: C.muted, valign: 'top' }));
+  [cc('継続（保存月まで）', { color: 'D63384', bold: true }), cc('保存', { align: 'center', bold: true }), cc('M・N・O 空、空欄・水色')],
+  [cc('継続（保存月より後）', { color: 'D63384', bold: true }), cc('保存', { align: 'center', bold: true }), cc('M・N・O を空に')],
+  [cc('完工・中止・重複', { bold: true }), cc('保存', { align: 'center', bold: true }), cc('X列にチェック（中央）')],
+  [cc('空欄・X列にチェック済み', { color: C.muted }), cc('保存しない', { align: 'center', color: C.red, bold: true }), cc('そのまま', { color: C.muted })]
+], { objectName: '保存条件表', x: PX + 0.15, y: 5.32, w: PW - 0.3, colW: [1.38, 0.62, 1.39], rowH: [0.2, 0.22, 0.22, 0.22, 0.22], fontFace: FONT, border: { type: 'solid', pt: 0.75, color: C.line }, margin: 0.03 });
+s.addText('続ける工事は、保存の前に「継続」を選び直す（控えは 900_Old_version）', T({ objectName: '保存条件_注記', x: PX + 0.15, y: 6.6, w: PW - 0.3, h: 0.32, fontSize: 7.2, color: C.muted, valign: 'top' }));
 
 block('業務_ときどき', 6.92, 1.0, 'ときどき・困ったとき', C.gray, [
   ['・', 'ポータルの表示開始は File5 の A列の ★（1つだけ）'],
@@ -154,7 +155,7 @@ block('業務_ときどき', 6.92, 1.0, 'ときどき・困ったとき', C.gray
 const s2 = pres.addSlide();
 s2.background = { color: 'FFFFFF' };
 s2.addShape(pres.shapes.RECTANGLE, { objectName: 'タイトル帯', x: 0.25, y: 0.18, w: 11.19, h: 0.5, fill: { color: C.title }, line: { color: C.title } });
-s2.addText([R('機能別 GAS 一覧', { bold: true, fontSize: 19, color: C.fg }), R('　　8つの機能・3つの入れ物（2026/12/01 版）', { fontSize: 11, color: C.muted })],
+s2.addText([R('機能別 GAS 一覧', { bold: true, fontSize: 19, color: C.fg }), R('　　8つの機能・3つの入れ物（2026/12/12 版）', { fontSize: 11, color: C.muted })],
   T({ objectName: 'タイトル', x: 0.4, y: 0.18, w: 11, h: 0.5, valign: 'middle' }));
 
 const H = (t, fill) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: fill || '4E5866' }, fontSize: 8.6, align: 'center', valign: 'middle' } });
@@ -170,10 +171,10 @@ const g = [
   [no(3, box1), D('設定の確認', { bold: true }), D('7つのファイル・列の対応・GAS の版・今夜の深夜コピーができるかを表示'), how([['手', '手動：カスタムメニュー「設定の確認」']]), D('① 転記 GAS', Object.assign({ bold: true, color: C.green }, box1))],
   [no(4, box2), D('ポータル表示更新', { bold: true }), D('工事Index を見た目ごと「サイト表示」へ写す（A列 ★ の行から下、× は除く。S・V・W・X列は出さない）。写す前に月の区切りに赤線'),
     how([['手', '手動：ポータル即時更新'], ['自', '自動：深夜1時台／A列の ★・× を変えたとき']]), D('② main の GAS', Object.assign({ bold: true, color: C.pink }, box2))],
-  [no(5, box2), D('フラグ書式', { bold: true }), D('S列のフラグで B〜P列の色を変える（未施工・継続・完工繰越＝文字ピンク、完工＝グレー、中止・重複＝濃いグレー、空欄＝元に戻す）'),
+  [no(5, box2), D('フラグ書式', { bold: true }), D('S列のフラグで B〜P列の色を変える（継続＝文字ピンク、完工＝グレー、中止・重複＝濃いグレー、空欄＝元に戻し I列の文字を青）'),
     how([['自', '自動：フラグを選んだとき'], ['手', '手動：フラグ書式-再設定']]), D('② main の GAS', Object.assign({ bold: true, color: C.pink }, box2))],
   [no(6, box2), D('請求金額更新', { bold: true }), D('集計月を選び、V＝今月の請求金額、W＝期首（7月）〜先月の月ファイル＋今月の今期累計を計算'), how([['手', '手動：請求金額更新（月を選ぶ画面）']]), D('② main の GAS', Object.assign({ bold: true, color: C.pink }, box2))],
-  [no(7, box2), D('過去インデックス保存', { bold: true }), D('先月分を「工事インデックス　YYYY年M月」（File8）として年のフォルダーに保存。継続の行は M・N・O を空に、完工などは X列にチェック。控えは 900_Old_version'),
+  [no(7, box2), D('過去インデックス保存', { bold: true }), D('先月分を「工事インデックス　YYYY年M月」（File8）として年のフォルダーに保存。継続の行は M・N・O を空に、完工などは X列にチェック（中央）。保存した月までの継続はフラグ空欄・行を水色に。控えは 900_Old_version'),
     how([['手', '手動：過去インデックス保存（先月が選ばれた画面）']]), D('② main の GAS', Object.assign({ bold: true, color: C.pink }, box2))],
   [no(8, box3), D('ポータル月別リンク更新', { bold: true }), D('年のフォルダーの月ファイルを探し、ポータルの「2026.11月」などのリンクを作る'), how([['自', '自動：深夜1時台'], ['手', '手動：リンク一覧「今すぐ更新」']]), D('③ リンク一覧の GAS', Object.assign({ bold: true, color: C.blue }, box3))]
 ];

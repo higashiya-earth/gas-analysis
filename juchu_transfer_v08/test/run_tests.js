@@ -472,7 +472,7 @@ test('タイムゾーンが米国のファイルでも、日付・Copyflag は�
   assert.strictEqual(w.file4.get(6, 2), '2026/11/13', 'File4 の日付が11/12にずれた');
   assert.ok(isStamp(w.file1.get(2, 19)));
   gas.menuCopyV08();
-  assert.match(alerts[0], /v08-フォーム送信で File3 も/);
+  assert.match(alerts[0], /v08-File7 にチェック欄/);
   assert.strictEqual(w.file5.get(5, 2), '2026/11/13');
   same(w.file7.cells[4].slice(0, 7), ['', '', '東谷', '岐阜市', '美江寺交差点歩道', '2026/12/12', '横断歩道\n歩道路側帯']);
   assert.ok(isStamp(w.file4.get(6, 21)));
@@ -534,7 +534,7 @@ test('自動転記「無」でも、メニューの「コピー実行」は動�
   gas.menuCopyV08();
   assert.ok(isStamp(w.file4.get(6, 21)), 'Copyflag4 が付かない');
   assert.ok(isStamp(w.file2.get(5, 11)), 'Copyflag2 が付かない');
-  assert.match(alerts[0], /v08-フォーム送信で File3 も/);
+  assert.match(alerts[0], /v08-File7 にチェック欄/);
 });
 
 test('自動転記「有」：深夜のコピー実行は今までどおり動く', () => {

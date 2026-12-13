@@ -1,4 +1,4 @@
-# 引き継ぎメモ（工事受注入力システム）2026/12/12
+# 引き継ぎメモ（工事受注入力システム）2026/12/13
 
 ブランチ `claude/pensive-planck-bgzgls`（PR #1）。返事は日本語・やさしい言葉で。社員のメールアドレスは外に出さない。
 
@@ -6,7 +6,7 @@
 
 | 入れ物 | ファイル | 貼る場所 | メニュー | 版・テスト |
 |---|---|---|---|---|
-| ① 転記 GAS | `juchu_transfer_v08/juchu_transfer_v08.gs` | 確認_工事インデックス_v08 | カスタムメニュー（コピー実行／設定の確認） | v08-フォーム送信で File3 も 2026-12-12、`node juchu_transfer_v08/test/run_tests.js` 32/32 |
+| ① 転記 GAS | `juchu_transfer_v08/juchu_transfer_v08.gs` | 確認_工事インデックス_v08 | カスタムメニュー（コピー実行／設定の確認） | v08-File7 にチェック欄 2026-12-13、`node juchu_transfer_v08/test/run_tests.js` 32/32 |
 | ② main の GAS | `koji_index_site/site_display.gs` | 工事インデックス_main | サブメニュー（ポータル即時更新／ポータル自動更新設定／フラグ書式-再設定／請求金額更新／過去インデックス保存） | 2026-12-12 フラグ変更、`node koji_index_site/test/run_tests.js` 23/23。Drive API サービスが必要 |
 | ③ リンク一覧の GAS | `koji_index_links/links_update.gs` | 工事インデックス リンク一覧 | リンク一覧（今すぐ更新／自動更新を設定） | `node koji_index_links/test/run_tests.js` 4/4 |
 
@@ -17,6 +17,7 @@
 - 設定ファイル_v08：1NJEMrTL5u0Zs29uAnvP-1I7R_Z3Qn8MTWxIFHonu-Jc（G列に File1〜7 の URL を記入済み。T1「自動転記」U1 は今「無」）
 - File4 確認_工事インデックス_v08：1jUl9UeVJHuky6Slmz-CzEvHrdOaDJuvigj04yWYQhs8
 - File5 工事インデックス_main：1lBONB6JbPo8LRql0W3XHS2uIFJgjWQtxnTzsP1IliG0（工事Index：見出し1行目、データ4行目〜、S フラグ、V 請求金額、W 今期累計、X 保存済み〈作成済み・中央そろえ〉）。控え：工事インデックス_main_261212（12/12 の変更前）
+- File7 工事現場詳細_v08：1PETGmvoarOntw8lKdshv5kDrlnGZkumhb2I27IglE8U（現場詳細：見出し2行目、データ3行目〜、H列「チェック」）
 - 工事インデックス リンク一覧：1g-5goUi7qf7z4THuJ1zBrpaj8OCjtgd5FdGavXqmCck（設定・URL一覧・2024〜2026年・2027〜2029年）
 - 共有ドライブ 100_作業指示書_共有（0AK-HaAYiWUmpUk9PVA）＞ 2026年・2027年工事インデックス ＞ 2026年 工事インデックス（18mmdk0n_qoRRO7R2Rh4iaPOp6Va1J6kF、900_Old_version あり）／2027年 工事インデックス（1GC1y7Woq232cTMl1IF3hpePE9bqL8KAH）
 
@@ -31,6 +32,13 @@
 - 資料も新しいルールに直した。番号は①-1〜①-9・②-1〜②-4（新しい動きが ②-4、②-3 は「結果を画面に出す」のまま）
   - `docs/archive_spec/`：過去インデックス保存_処理仕様.html、過去インデックス保存_早わかり.html・.pptx、工事インデックス_main_現状の動き.pptx（作り方：build_archive.js・build_status.js → postfix.py）
   - `docs/system_overview/`：工事受注入力システム_全体と日常業務.pptx
+
+## 2026/12/13 の変更（工事現場詳細のチェック欄）
+
+- File7 の H列（見出し「チェック」）に、工事の入っている行（3〜70行目）だけチェックボックスを付けた。中央そろえ
+- チェックを入れるとその行の A〜H列が水色（#00ffff。今まで手で E列に付けていた水色と同じ色）、外すと塗りなし。色は File7 の条件付き書式（A3:H1000、`=$H3=TRUE`）なので、File7 に GAS は要らない。行を並べ替えても色はチェックについていく
+- ①転記 GAS：コピー実行・深夜で File7 に新しい行を書いたとき、その行の H列にもチェックボックス（未チェック・中央）を付ける
+- E列などに前から手で塗ってある水色はそのまま残っている（チェックを外しても消えない）
 
 ## 未完・確認待ち
 

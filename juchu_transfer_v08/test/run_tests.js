@@ -73,6 +73,8 @@ class Sheet {
       }),
       setRichTextValue(rv) { sheet.set(r, c, rv.text); if (rv.url) sheet.links[`${r},${c}`] = rv.url; else delete sheet.links[`${r},${c}`]; return this; },
       setVerticalAlignment() { return this; },
+      setHorizontalAlignment(a) { (sheet.aligns = sheet.aligns || {})[`${r},${c}`] = a; return this; },
+      insertCheckboxes() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { sheet.set(r + i, c + j, false); (sheet.checkboxes = sheet.checkboxes || {})[`${r + i},${c + j}`] = true; } return this; },
       getSheet: () => sheet,
       getRow: () => r
     };
@@ -409,6 +411,10 @@ test('GAS_Sec：File7 の見出し（2行目）より下に書き、現場詳細
   same(w.file7.cells[4].slice(0, 7), ['2616311', '015', '東谷', '岐阜市', '美江寺交差点歩道', '2026/12/12', '横断歩道\n歩道路側帯']);
   assert.strictEqual(w.file7.wraps['5,7'], true);
   same(w.file7.resized, [[5, 1]]);
+  // H列にチェックボックス（未チェック・中央）
+  assert.strictEqual(w.file7.checkboxes['5,8'], true);
+  assert.strictEqual(w.file7.get(5, 8), false);
+  assert.strictEqual(w.file7.aligns['5,8'], 'center');
   assert.ok(isStamp(w.file4.get(6, 21)));
 });
 

@@ -18,6 +18,7 @@
  *  当初受注金額が 1,000,000 以上の行は File6（注文書・注文請書チェックリスト）へも書く。
  *  File7（工事現場詳細）へは毎回書き、現場詳細の列は折り返して行の高さを内容に合わせる。
  *  File7 の H列にはチェックボックスを付ける（チェックで A〜H が水色。色は File7 の条件付き書式）。
+ *  File7 に書く行は、先に A〜H の文字を黒・標準（太字なし）に戻す（空き行に残った赤字・太字を引き継がない）。
  *  Copyflag4 は File5・File6（対象の行のみ）・File7 がすべて書けたときに付ける。
  *  セルに付いたリンク（例：リンク先の「作業指示書」）も、文字と一緒にコピーする。
  *  深夜の自動実行は、File4 にまだコピーしていない行で「日付はあるのに指示書No が空」の行が1つでもあれば行わない
@@ -37,7 +38,7 @@
 const SETTINGS_FILE_ID = '1NJEMrTL5u0Zs29uAnvP-1I7R_Z3Qn8MTWxIFHonu-Jc';
 
 // この GAS の版。メニューの結果表示と「設定の確認」に出るので、貼り替えたコードが動いているか確かめられる
-const SCRIPT_VERSION = 'v08-File7 にチェック欄 2026-12-13';
+const SCRIPT_VERSION = 'v08-File7 チェック欄・文字色 2026-12-13';
 const SETTINGS_ID_PROPERTY = 'SETTINGS_FILE_ID_V08';
 
 const SETTINGS_SHEET_NAME = '設定ファイル';
@@ -418,6 +419,8 @@ function copyFile4_(cfg) {
       const cells7 = f7.fields.map(x => ({ col: x.dest, value: values[x.sources[0] - 1], link: links[x.sources[0] - 1] }));
       if (!rowExists_(sheet7, head7, cells7)) {
         const row7 = findWriteRow_(sheet7, BLANK_COLS_FILE7, head7 + 1);
+        // 空いている行に前から付いている書式（赤字・太字など）が残らないよう、文字を黒・標準に戻してから書く
+        sheet7.getRange(row7, 1, 1, CHECK_COL_FILE7).setFontWeight('normal').setFontColor('#000000');
         writeCells_(sheet7, row7, cells7);
         fitWrappedRow_(sheet7, row7, f7.colByName[WRAP_FIELD_FILE7]);
         sheet7.getRange(row7, CHECK_COL_FILE7).insertCheckboxes().setHorizontalAlignment('center');

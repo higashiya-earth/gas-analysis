@@ -73,6 +73,8 @@ class Sheet {
       }),
       setRichTextValue(rv) { sheet.set(r, c, rv.text); if (rv.url) sheet.links[`${r},${c}`] = rv.url; else delete sheet.links[`${r},${c}`]; return this; },
       setVerticalAlignment() { return this; },
+      setFontWeight(wt) { for (let j = 0; j < nc; j++) (sheet.weights = sheet.weights || {})[`${r},${c + j}`] = wt; return this; },
+      setFontColor(col) { for (let j = 0; j < nc; j++) (sheet.colors = sheet.colors || {})[`${r},${c + j}`] = col; return this; },
       setHorizontalAlignment(a) { (sheet.aligns = sheet.aligns || {})[`${r},${c}`] = a; return this; },
       insertCheckboxes() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { sheet.set(r + i, c + j, false); (sheet.checkboxes = sheet.checkboxes || {})[`${r + i},${c + j}`] = true; } return this; },
       getSheet: () => sheet,
@@ -415,6 +417,11 @@ test('GAS_Sec：File7 の見出し（2行目）より下に書き、現場詳細
   assert.strictEqual(w.file7.checkboxes['5,8'], true);
   assert.strictEqual(w.file7.get(5, 8), false);
   assert.strictEqual(w.file7.aligns['5,8'], 'center');
+  // 空き行に残った赤字・太字を引き継がない：A〜H を黒・標準に
+  for (let col = 1; col <= 8; col++) {
+    assert.strictEqual(w.file7.weights[`5,${col}`], 'normal');
+    assert.strictEqual(w.file7.colors[`5,${col}`], '#000000');
+  }
   assert.ok(isStamp(w.file4.get(6, 21)));
 });
 
@@ -472,7 +479,7 @@ test('タイムゾーンが米国のファイルでも、日付・Copyflag は�
   assert.strictEqual(w.file4.get(6, 2), '2026/11/13', 'File4 の日付が11/12にずれた');
   assert.ok(isStamp(w.file1.get(2, 19)));
   gas.menuCopyV08();
-  assert.match(alerts[0], /v08-File7 にチェック欄/);
+  assert.match(alerts[0], /v08-File7 チェック欄・文字色/);
   assert.strictEqual(w.file5.get(5, 2), '2026/11/13');
   same(w.file7.cells[4].slice(0, 7), ['', '', '東谷', '岐阜市', '美江寺交差点歩道', '2026/12/12', '横断歩道\n歩道路側帯']);
   assert.ok(isStamp(w.file4.get(6, 21)));
@@ -534,7 +541,7 @@ test('自動転記「無」でも、メニューの「コピー実行」は動�
   gas.menuCopyV08();
   assert.ok(isStamp(w.file4.get(6, 21)), 'Copyflag4 が付かない');
   assert.ok(isStamp(w.file2.get(5, 11)), 'Copyflag2 が付かない');
-  assert.match(alerts[0], /v08-File7 にチェック欄/);
+  assert.match(alerts[0], /v08-File7 チェック欄・文字色/);
 });
 
 test('自動転記「有」：深夜のコピー実行は今までどおり動く', () => {

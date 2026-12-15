@@ -1,0 +1,158 @@
+<title>過去インデックス保存の処理仕様</title>
+<meta name="claude:search" content="工事インデックス_main から過去インデックス（月ファイル）へ保存するときの処理と、保存後に main へ加える変更を、番号付きの手順表・行の判定表・列の表・変更管理表の4つで書き表した仕様書。表の形で一覧でき、今後の変更を番号で管理する書き方の提案。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=BIZ+UDPGothic:wght@700&display=swap">
+<style>
+/* VOICE work：社内の仕様書。きちんと揃った表が主役
+   IDEA 役所や工場の「作業標準書」：番号付きの手順・判定表・列の表・改訂履歴
+   PICTURE 冒頭に4部構成の図（どの表が何を決めるか、番号のつけ方）
+   COLOUR 白地・墨・紺 #1f4fa3（①保存）・緑 #2c7a4b（②main の変更）・朱 #b5531d（決めること）
+   TYPE BIZ UDPGothic（見出し）+ Noto Sans JP
+   LAYOUT 上に結論と4部構成の図、下に4つの表を順に全幅。スマホは1列 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#13161c);--ink:light-dark(#1b2130,#e4e8ef);--mut:light-dark(#5b6476,#9aa4b5);--line:light-dark(#d3d9e2,#353d4b);--soft:light-dark(#f4f6f9,#1b2029);
+--a:light-dark(#1f4fa3,#86aef0);--as:light-dark(#e8eefa,#1d2940);--b:light-dark(#2c7a4b,#82d1a3);--bs:light-dark(#e7f4ec,#1b3226);--w:light-dark(#b5531d,#f0a473);--ws:light-dark(#fcefe5,#3a2a20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:28px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+h1,h2,h3{font-family:"BIZ UDPGothic","Noto Sans JP",sans-serif;line-height:1.25;margin:0}
+h1{font-size:clamp(26px,4vw,36px)}
+h2{font-size:21px;margin:34px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:6px 0}
+.lead{font-size:16.5px;max-width:62em;margin-top:10px}
+.mut{color:var(--mut);font-size:13.5px}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.part{border:1px solid var(--line);border-top:5px solid var(--ink);padding:10px 12px;background:var(--soft)}
+.part b{display:block;font-family:"BIZ UDPGothic",sans-serif;font-size:16px}
+.part .q{font-size:13.5px;color:var(--mut);margin:2px 0 6px}
+.part .eg{font-size:13.5px}
+.ids{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:14px}
+.tag{display:inline-block;font-weight:700;padding:0 7px;border-radius:3px;white-space:nowrap;font-size:13.5px}
+.t1{background:var(--as);color:var(--a)}.t2{background:var(--bs);color:var(--b)}.tw{background:var(--ws);color:var(--w)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+thead th{background:var(--soft);white-space:nowrap;font-weight:700}
+td.id{white-space:nowrap;font-weight:700}
+tr.s1 td.id{color:var(--a)}tr.s2 td.id{color:var(--b)}
+tr.sep td{background:var(--soft);font-weight:700}
+td.c{text-align:center;white-space:nowrap}
+.yes{color:var(--a);font-weight:700}.chg{color:var(--b);font-weight:700}.no{color:var(--mut)}
+.ask{border:1px solid var(--w);background:var(--ws);padding:10px 14px;margin-top:14px}
+.ask h3{color:var(--w);margin-top:0}
+ol,ul{margin:4px 0;padding-left:1.3em}
+li{margin:2px 0}
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.how div{border:1px solid var(--line);padding:10px 14px}
+@media(max-width:820px){.parts{grid-template-columns:repeat(2,minmax(0,1fr))}.how{grid-template-columns:1fr}}
+@media(max-width:600px){.parts{grid-template-columns:1fr}table{font-size:13px}th,td{padding:5px 4px}}
+</style>
+
+<div class="band"><div class="wrap">
+  <h1>過去インデックス保存の処理仕様</h1>
+  <p class="lead"><b>4つの表に、すべての動きに番号を付けて書く方法</b>を提案します。手順表・行の判定表・列の表・変更管理表の4つです。下の各表には、今の GAS（工事インデックス_main の「サブメニュー ＞ 過去インデックス保存」）の動きをそのまま入れました。今後変えるときは「②-2 を変える」のように番号で指し、変更管理表に1行足します。</p>
+
+  <div class="parts">
+    <div class="part"><b>1. 手順表</b><div class="q">何を、どの順で行うか</div><div class="eg">①-1〜①-9（保存）<br>②-1〜②-4（main の変更）</div></div>
+    <div class="part"><b>2. 行の判定表</b><div class="q">どの行が保存され、main で何をされるか</div><div class="eg">フラグ・X列の組み合わせごとに1行</div></div>
+    <div class="part"><b>3. 列の表</b><div class="q">各列が月ファイルと main でどうなるか</div><div class="eg">A〜X 列を1列ずつ</div></div>
+    <div class="part"><b>4. 変更管理表</b><div class="q">いつ・何を・どう変えたか</div><div class="eg">番号・今・変更後・状態・日付</div></div>
+  </div>
+  <div class="ids">
+    <span><span class="tag t1">①-n</span> 月ファイルを作る処理（main は変えない）</span>
+    <span><span class="tag t2">②-n</span> 保存の後に main を変える処理</span>
+    <span><span class="tag tw">？-n</span> まだ決まっていないこと</span>
+  </div>
+  <p class="mut">番号は一度付けたら変えません。手順を足すときは末尾に続けるか、①-5a のように枝番を付けます。GAS の中のコメントにも同じ番号を書くと、表と GAS を突き合わせやすくなります。</p>
+
+  <h2>1. 手順表</h2>
+  <p class="mut">押した人：main を編集できる人。パソコンのブラウザで使います。ほかの処理と重なったときは、30秒待っても空かなければ止まります。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>番号</th><th>何をする</th><th>対象・場所</th><th>結果・決まりごと</th></tr></thead>
+    <tbody>
+      <tr class="sep"><td colspan="4">① 過去インデックス（月ファイル）を作る</td></tr>
+      <tr class="s1"><td class="id">①-1</td><td>保存する月を選ぶ</td><td>画面のプルダウン</td><td>最初は今日の先月が選ばれている。ファイル名・保存先・行数の内訳・同じ名前のファイルの有無が出る</td></tr>
+      <tr class="s1"><td class="id">①-2</td><td>行を振り分ける</td><td>main「工事Index」4行目〜</td><td>「2. 行の判定表」のとおり。B〜P列が全部空の行は数えない。保存する行が0なら、ここで止まる</td></tr>
+      <tr class="s1"><td class="id">①-3</td><td>X列「保存済み」を用意する</td><td>main の X列</td><td>無いときだけ作る（見出し・チェックボックス・フィルターの範囲）。今の main には作成済み。毎回、X4 から下を中央そろえにする</td></tr>
+      <tr class="s1"><td class="id">①-4</td><td>保存先の年フォルダーを決める</td><td>リンク一覧の「設定」シート</td><td>その年の行のフォルダー。無ければ「YYYY年・YYYY+1年工事インデックス ＞ YYYY年 工事インデックス」を作って設定シートに足す。中に「900_Old_version」が無ければ作る</td></tr>
+      <tr class="s1"><td class="id">①-5</td><td>main の控えを作る</td><td>900_Old_version</td><td>main ファイル全体のコピー「（main の名前）　控え（YYYY年M月保存前 日時）」。やり直し用</td></tr>
+      <tr class="s1"><td class="id">①-6</td><td>同じ名前の古いファイルをどける</td><td>年フォルダー → 900_Old_version</td><td>名前に「（旧 日時）」を付けて移す</td></tr>
+      <tr class="s1"><td class="id">①-7</td><td>新しいファイルを作る</td><td>「工事インデックス　YYYY年M月」</td><td>Google スプレッドシート。シート名は「工事Index」。main のシートを書式・リンクごと写す</td></tr>
+      <tr class="s1"><td class="id">①-8</td><td>新しいファイルを整える</td><td>新しいファイル</td><td>A列の ★・× とプルダウンを消す → 保存しない行を消す → 偶数行の水色しま模様をセルの色にする → 条件付き書式・フィルターを消す → Q列から右を消す（A〜P列だけ残る）</td></tr>
+      <tr class="s1"><td class="id">①-9</td><td>置き場所に入れ、リンクを足す</td><td>年フォルダー・リンク一覧「URL一覧」</td><td>年フォルダーへ移し、URL一覧に1行足す。ポータルの月別リンクに数分で出る。足せなくても、深夜1時台のリンク一覧更新で載る</td></tr>
+      <tr class="sep"><td colspan="4">② 保存の後に main を変える（①-9 まで終わってから）</td></tr>
+      <tr class="s2"><td class="id">②-1</td><td>翌月用に請求の欄を空にする</td><td>継続の行（保存したもの全部）</td><td>M 完了日・N 請求日・O 請求金額 を空にする。ほかの列はそのまま</td></tr>
+      <tr class="s2"><td class="id">②-2</td><td>保存済みの印を付ける</td><td>完工などの行（完工・中止・重複）</td><td>X列にチェック（中央そろえ）。行は消さず、次の月からは保存されない</td></tr>
+      <tr class="s2"><td class="id">②-4</td><td>保存した月までの継続を空欄・水色に</td><td>継続の行のうち、行の月が保存した月か、それより前のもの</td><td>S フラグを空欄にし、S列のメモ（元の色）を消す。B〜P・S・V〜X 列を水色 #c9daf8、文字を黒（I 作業指示書は青 #1155cc）。保存した月より後の行はそのまま。<br>行の月：B列の日付の月。日付が前後している行は、それまでで一番新しい月（赤い月の線と同じ区切り）。上に日付が一度も無い行は対象外。②-3 より先に行う</td></tr>
+      <tr class="s2"><td class="id">②-3</td><td>結果を知らせる</td><td>画面</td><td>保存した行数・M/N/O を空にした行数・X にチェックした行数・空欄と水色にした行数（②-4）・控えの名前・作ったフォルダー</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>2. 行の判定表</h2>
+  <p class="mut">上から順に当てはめ、最初に当てはまった行で決まります。フラグは「継続・完工・中止・重複」と空欄です（2026/12/12 から）。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>X 保存済み</th><th>S フラグ</th><th>月ファイルに入るか</th><th>main で行うこと</th><th>手順</th></tr></thead>
+    <tbody>
+      <tr><td class="c">チェックあり</td><td>（何でも）</td><td class="no">入れない</td><td class="no">何もしない</td><td>―</td></tr>
+      <tr><td class="c">なし</td><td>空欄</td><td class="no">入れない</td><td class="no">何もしない</td><td>―</td></tr>
+      <tr><td class="c">なし</td><td>継続（行の月が保存した月まで）</td><td class="yes">入れる</td><td class="chg">M・N・O を空にし、フラグを空欄・行を水色にする</td><td>②-1・②-4</td></tr>
+      <tr><td class="c">なし</td><td>継続（行の月が保存した月より後）</td><td class="yes">入れる</td><td class="chg">M・N・O を空にする（フラグは継続のまま）</td><td>②-1</td></tr>
+      <tr><td class="c">なし</td><td>完工・中止・重複</td><td class="yes">入れる</td><td class="chg">X にチェック</td><td>②-2</td></tr>
+      <tr><td class="c">なし</td><td>上のどれでもない文字（前の名前「未施工」なども）</td><td class="no">入れない</td><td class="no">何もしない（画面に「その他」として数が出る）</td><td>―</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>3. 列の表</h2>
+  <p class="mut">列名は main の1行目の見出しです。見出しが空の列は（見出しなし）としています。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>列</th><th>見出し</th><th>月ファイル</th><th>main：継続（保存月より後）</th><th>main：継続（保存月まで）</th><th>main：完工などの行</th></tr></thead>
+    <tbody>
+      <tr><td class="id">A</td><td>F（★・× の目印）</td><td>列は残るが中身を消す</td><td class="no">そのまま</td><td class="no">そのまま</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">B〜L</td><td>日付・指示書No・（連番）・担当者・元請業者・担当者・締日・リンク先・工事個所・工事名・工事予定日</td><td class="yes">そのまま写す（書式・リンクも）</td><td class="no">そのまま</td><td class="chg">水色・文字は黒、I は青（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">M</td><td>完了日</td><td class="yes">写す</td><td class="chg">空にする（②-1）</td><td class="chg">空にする（②-1）・水色（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">N</td><td>請求日</td><td class="yes">写す</td><td class="chg">空にする（②-1）</td><td class="chg">空にする（②-1）・水色（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">O</td><td>請求金額</td><td class="yes">写す</td><td class="chg">空にする（②-1）</td><td class="chg">空にする（②-1）・水色（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">P</td><td>外注先</td><td class="yes">写す</td><td class="no">そのまま</td><td class="chg">水色・文字は黒（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">Q・R</td><td>（見出しなし）</td><td class="no">消す</td><td class="no">そのまま</td><td class="no">そのまま</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">S</td><td>フラグ</td><td class="no">消す</td><td class="no">継続のまま（選び直すのは担当者）</td><td class="chg">空欄・水色・メモを消す（②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">T・U</td><td>（見出しなし）</td><td class="no">消す</td><td class="no">そのまま</td><td class="no">そのまま</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">V</td><td>請求金額</td><td class="no">消す</td><td class="no">そのまま（次の「請求金額更新」で計算し直す）</td><td class="chg">水色（数字はそのまま、②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">W</td><td>今期累計</td><td class="no">消す</td><td class="no">そのまま</td><td class="chg">水色（数字はそのまま、②-4）</td><td class="no">そのまま</td></tr>
+      <tr><td class="id">X</td><td>保存済み</td><td class="no">消す</td><td class="no">そのまま</td><td class="chg">水色（②-4）</td><td class="chg">チェック・中央（②-2）</td></tr>
+      <tr><td class="id">行の色</td><td>フラグの色・しま模様</td><td class="yes">そのまま（しま模様はセルの色にする）</td><td class="no">そのまま</td><td class="chg">水色 #c9daf8（②-4）</td><td class="no">そのまま</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>4. 変更管理表</h2>
+  <p class="mut">変えるたびに1行足します。「状態」は 案 → 決定 → GAS に反映 → 確認済み の順に進めます。「案」の2行は記入の例です。</p>
+  <div class="scroll"><table>
+    <thead><tr><th>番号</th><th>今の動き</th><th>変更後</th><th>状態</th><th>日付</th></tr></thead>
+    <tbody>
+      <tr><td class="id">①-2</td><td>フラグ7種類（未施工・継続-請無・継続-請有・完工繰越・完工・中止・重複）</td><td>継続・完工・中止・重複と空欄。前の4つは「継続」にまとめる。空欄の行は I 列の文字を青に。main のフラグ78か所も置き換え済み</td><td>GAS に反映</td><td>2026/12/12</td></tr>
+      <tr><td class="id">②-4</td><td>（なし）</td><td>保存した月までの継続の行を、フラグ空欄・水色（B〜P・S・V〜X）にする。11月まで保存済みの78行は main で処理済み</td><td>GAS に反映</td><td>2026/12/12</td></tr>
+      <tr><td class="id">①-3・②-2</td><td>X列の ✓ の位置がばらばら</td><td>X4 から下を中央そろえ。main のデータも直し済み</td><td>GAS に反映</td><td>2026/12/12</td></tr>
+      <tr><td class="id">②-2</td><td>完工などの行は X にチェックするだけ</td><td>（例）チェックした行を main から消す、または下へ移す</td><td>案</td><td></td></tr>
+      <tr><td class="id">①-8</td><td>A〜P列を保存</td><td>（例）V 請求金額・W 今期累計も保存する</td><td>案</td><td></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="ask">
+    <h3>今の動きで、決めておいたほうがよいこと</h3>
+    <ol>
+      <li><span class="tag tw">？-1</span> 完工などの行は保存後も main に残り、ポータルにも出続けます（X にチェックが付くだけ）。消すのか、× でポータルから外すのか、残すのか。</li>
+      <li><span class="tag tw">？-2</span> 保存した月までの継続は空欄になるので、次の保存には入りません。続ける工事は、保存の前に「継続」を選び直す必要があります。保存した月より後の行の継続はそのまま残り、翌月の保存にも入ります。</li>
+      <li><span class="tag tw">？-3</span> V 請求金額・W 今期累計は保存後も前の月の数字のままです。月ファイルには入りません。</li>
+    </ol>
+  </div>
+
+  <h2>この書き方を選んだ理由</h2>
+  <div class="how">
+    <div><b>文章だけで書かない</b><p>「〜の場合は〜」と文章で書くと、条件が増えたときに抜けや重なりが見えません。判定表なら、組み合わせが1行ずつ並ぶので、抜けにすぐ気づけます。</p></div>
+    <div><b>行と列の両方から書く</b><p>判定表は「この行はどうなるか」、列の表は「この列はどうなるか」に答えます。片方だけだと、「そのまま」になる部分が書かれずに残ります。</p></div>
+    <div><b>番号で指す</b><p>変更の相談・GAS のコメント・テストの名前に同じ番号を使えば、どこを変えたかを追えます。</p></div>
+    <div><b>変更は表に足していく</b><p>変更管理表に今と変更後を並べて書くので、古い動きも消えずに残ります。決まったら上の3つの表を書き直します。</p></div>
+  </div>
+  <p class="mut" style="margin-top:14px">もとにした GAS：koji_index_site/site_display.gs（過去インデックス保存の部分）。列の見出しは 2026/12/12 の main の1行目です。「GAS に反映」の行は、新しい GAS を main の Apps Script に貼ると動きます。</p>
+</div></div>

@@ -15,6 +15,7 @@
  * シートは作り直さず中身だけ入れ替えるので、「ウェブに公開」の埋め込みはそのまま使えます。
  *
  * 「サイト表示」には、S列（フラグ）・V列（請求金額）・W列（今期累計）を出さない（中身を消して列を隠す）。
+ * 工事Index の「1行おきの色」（条件付き書式）は、main と同じ行に同じ色をセルの色として塗る（完工などのグレーも main と同じ）。
  *
  * 【フラグ】工事Index の S列（フラグ）をプルダウンで選ぶと、その行の B〜P列の書式を変えます（S列と V〜X列のセルの色も同じにする）。
  *  継続：文字をピンク（セルはもとの色）
@@ -312,6 +313,9 @@ function updateSite_() {
     destRow += run.length;
   });
 
+  // 1行おきの色（条件付き書式）は、main と同じ色をセルに塗って固定する（S列を消す・行が詰まると色が変わるため）
+  bakeBanding_(src, dst, rows, last);
+
   // 列の幅・行の高さ・固定・枠線・隠した列
   src.getRange(1, 1, 1, cols).copyTo(dst.getRange(1, 1), SpreadsheetApp.CopyPasteType.PASTE_COLUMN_WIDTHS, false);
   sameRuns_(rows.map(r => src.getRowHeight(r))).forEach(run => dst.setRowHeights(run.index + 1, run.length, run.value));
@@ -333,6 +337,66 @@ function updateSite_() {
   });
 
   return { from: HEADER_ROWS + 1 + fromIdx, rows: rows.length - HEADER_ROWS, hidden };
+}
+
+/**
+ * 工事Index の「1行おきの色」の条件付き書式（例：=AND(ROW()<>1,MOD(ROW(),2)=0,$S3<>"完工",$S3<>"中止",$S3<>"重複")）を、
+ * サイト表示では条件付き書式でなく、セルの色として塗る。
+ *  ・サイト表示は S列（フラグ）を消すので、そのままだと完工・中止・重複の行にも色が付き、グレーが見えなくなる
+ *  ・× の行を除いたり ★ より上を写さないと行番号がずれ、1行おきの色の位置が main と変わる
+ * そこで、main の行番号とフラグで「色が付くか」を決めて塗り、サイト表示からはその条件付き書式を外す。
+ * 決まった形（ROW()<>1・MOD(ROW(),2)=0か1・$S列<>"文字"）だけでできた式のときだけ行い、ほかの条件付き書式はそのまま。
+ * @param {number[]} rows サイト表示の1行目から順に、写した工事Index の行番号
+ * @return {number} 塗った条件付き書式の数
+ */
+function bakeBanding_(src, dst, rows, last) {
+  const flagCol = 'S';   // FLAG_COL の列名
+  const flags = src.getMaxColumns() >= FLAG_COL
+    ? src.getRange(1, FLAG_COL, last, 1).getDisplayValues().map(r => String(r[0]).trim()) : [];
+  const bands = [];
+  src.getConditionalFormatRules().forEach(rule => {
+    const cond = rule.getBooleanCondition();
+    if (!cond || cond.getCriteriaType() !== SpreadsheetApp.BooleanCriteria.CUSTOM_FORMULA) return;
+    const formula = String(cond.getCriteriaValues()[0] || '');
+    const f = formula.replace(/\s/g, '');
+    const parity = f.match(/MOD\(ROW\(\),2\)=([01])/i);
+    const color = cond.getBackground();
+    if (!parity || !color) return;
+    const skipRe = new RegExp('\\$' + flagCol + '\\d+<>"([^"]*)"', 'gi');
+    const skip = [];
+    let m;
+    while ((m = skipRe.exec(f))) skip.push(m[1]);
+    // 決まった形の部品だけでできているか（ほかの条件が入っていたら塗らない）
+    const rest = f.replace(skipRe, '').replace(/MOD\(ROW\(\),2\)=[01]/i, '').replace(/ROW\(\)<>1/i, '');
+    if (!/^=AND\(,*\)$/i.test(rest) && rest !== '=') return;
+    bands.push({ formula, parity: Number(parity[1]), notRow1: /ROW\(\)<>1/i.test(f), skip, color,
+      ranges: rule.getRanges().map(r => ({ row: r.getRow(), last: r.getLastRow(), col: r.getColumn(), width: r.getNumColumns() })) });
+  });
+  if (!bands.length) return 0;
+
+  // サイト表示から、その条件付き書式を外す
+  const formulas = bands.map(b => b.formula);
+  dst.setConditionalFormatRules(dst.getConditionalFormatRules().filter(rule => {
+    const cond = rule.getBooleanCondition();
+    return !(cond && formulas.indexOf(String(cond.getCriteriaValues()[0] || '')) >= 0);
+  }));
+
+  // main で色が付く行（main の行番号の偶数・奇数、フラグ）だけ、同じ色を塗る
+  bands.forEach(b => b.ranges.forEach(rg => {
+    const range = dst.getRange(1, rg.col, rows.length, rg.width);
+    const bgs = range.getBackgrounds();
+    let changed = false;
+    rows.forEach((srcRow, i) => {
+      if (srcRow < rg.row || srcRow > rg.last) return;
+      if (b.notRow1 && srcRow === 1) return;
+      if (srcRow % 2 !== b.parity) return;
+      if (b.skip.indexOf(flags[srcRow - 1] || '') >= 0) return;
+      bgs[i] = bgs[i].map(() => b.color);
+      changed = true;
+    });
+    if (changed) range.setBackgrounds(bgs);
+  }));
+  return bands.length;
 }
 
 /**

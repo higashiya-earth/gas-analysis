@@ -37,7 +37,9 @@ class Sheet {
     ['bgs', 'fonts', 'notes', 'formats'].forEach(k => { c[k] = Object.assign({}, this[k]); }); c.cf = this.cf; book.sheets.push(c); return c; }
   appendRow(row) { this.cells.push(row.slice()); }
   clear() { this.cells = []; this.formats = {}; }
-  clearConditionalFormatRules() { this.cf = 0; }
+  clearConditionalFormatRules() { this.cf = 0; this.cfRules = []; }
+  getConditionalFormatRules() { return (this.cfRules || []).map(x => cfRule(this, x)); }
+  setConditionalFormatRules(list) { this.cfRules = list.map(x => x.spec); }
   setFrozenRows(n) { this.frozen[0] = n; } setFrozenColumns(n) { this.frozen[1] = n; }
   getFrozenRows() { return this.frozen[0]; } getFrozenColumns() { return this.frozen[1]; }
   hasHiddenGridlines() { return this.gridHidden; } setHiddenGridlines(b) { this.gridHidden = b; }
@@ -57,7 +59,8 @@ class Sheet {
       getBackground: () => s.bgs[`${r},${c}`] || '#ffffff',
       setDataValidation(v) { s.validations = s.validations || []; s.validations.push([r, c, nr, nc, v]); return this; },
       createFilter() { s.filter = { getRange: () => s.getRange(r, c, nr, nc), remove() { s.filter = null; } }; return s.filter; },
-      getNumRows: () => nr,
+      getNumRows: () => nr, getNumColumns: () => nc,
+      setBackgrounds(v) { v.forEach((row, i) => row.forEach((x, j) => { s.bgs[`${r + i},${c + j}`] = x; })); return this; },
       getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.get(r + i, c + j))),
       setValues(v) { v.forEach((row, i) => row.forEach((x, j) => s.set(r + i, c + j, x))); return this; },
       getBackgrounds: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => s.bgs[`${r + i},${c + j}`] || '#ffffff')),
@@ -73,8 +76,11 @@ class Sheet {
         for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
           d.set(dr + i, dc + j, s.get(r + i, c + j));
           const f = s.formats[`${r + i},${c + j}`]; if (f) d.formats[`${dr + i},${dc + j}`] = f;
+          const bg = s.bgs[`${r + i},${c + j}`]; if (bg) d.bgs[`${dr + i},${dc + j}`] = bg; else delete d.bgs[`${dr + i},${dc + j}`];
         }
         d.cf += s.cf;
+        // 実物と同じく、条件付き書式も貼り付け先へ（同じ式は1つにまとめて扱う）
+        (s.cfRules || []).forEach(x => { d.cfRules = d.cfRules || []; if (!d.cfRules.some(y => y.formula === x.formula)) d.cfRules.push(Object.assign({}, x)); });
       },
       getSheet: () => s, getRow: () => r, getColumn: () => c, getLastRow: () => r + nr - 1, getLastColumn: () => c + nc - 1,
       setFontColor(v) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) s.fonts[`${r + i},${c + j}`] = v; return this; },
@@ -82,6 +88,13 @@ class Sheet {
       setHorizontalAlignment(v) { s.aligns = s.aligns || {}; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) s.aligns[`${r + i},${c + j}`] = v; return this; }
     };
   }
+}
+
+// 条件付き書式（式・色・範囲）の模擬
+function cfRule(sheet, spec) {
+  return { spec,
+    getBooleanCondition: () => ({ getCriteriaType: () => 'CUSTOM_FORMULA', getCriteriaValues: () => [spec.formula], getBackground: () => spec.bg }),
+    getRanges: () => spec.ranges.map(([r, c, nr, nc]) => ({ getRow: () => r, getLastRow: () => r + nr - 1, getColumn: () => c, getNumColumns: () => nc })) };
 }
 
 function world() {
@@ -100,7 +113,7 @@ function world() {
 function load(w) {
   const alerts = [], triggers = [], menus = [], dialogs = [], copies = [], trashed = [], props = w.props || (w.props = {});
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS', PASTE_FORMAT: 'PASTE_FORMAT' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => w.ss, BooleanCriteria: { CUSTOM_FORMULA: 'CUSTOM_FORMULA' }, CopyPasteType: { PASTE_COLUMN_WIDTHS: 'PASTE_COLUMN_WIDTHS', PASTE_FORMAT: 'PASTE_FORMAT' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' },
       newDataValidation: () => { const b = { requireCheckbox: () => b, build: () => 'checkbox' }; return b; },
       create: name => w.create(name),
       getUi: () => ({ alert: m => alerts.push(m), showModalDialog: (h, t) => dialogs.push(t),
@@ -272,6 +285,46 @@ test('サイト表示にはフラグ列（S列）を出さない（中身・メ�
   assert.strictEqual(w.src.get(6, 22), 150000, '元の請求金額を消した');
   assert.strictEqual(w.src.get(6, 19), '完工');
   assert.strictEqual(w.src.isColumnHiddenByUser(19), false);
+});
+
+test('サイト表示：1行おきの色は main の行と同じ所に塗る。完工のグレーはそのまま（S列を消しても青にならない）。× で行が詰まってもずれない', () => {
+  const w = world(); const { gas } = load(w);
+  const BAND = '#c9daf8';
+  w.src.cfRules = [
+    { formula: '=AND(ROW()<>1,MOD(ROW(),2)=0,$S3<>"完工",$S3<>"中止",$S3<>"重複")', bg: BAND, ranges: [[3, 2, 1037, 15], [3, 19, 1037, 1], [3, 22, 1037, 3]] },
+    { formula: '=AND(COUNTIF($A$4:$A,"*★*")>1, COUNTIF($A4,"*★*")>0)', bg: '#ff0000', ranges: [[4, 1, 999, 1]] }
+  ];
+  setFlag(w, 6, '完工'); gas.onEdit({ range: w.src.getRange(6, 19) });   // 6行目（偶数）は完工でグレー
+  w.src.set(5, 1, '×');                                                    // 5行目を除く → main 6行目はサイト表示の5行目（奇数）
+  gas.refreshSite();
+  const d = w.ss.getSheetByName('サイト表示');
+  const bg = (r, c) => d.bgs[`${r},${c}`] || '#ffffff';
+  same(col(d, 11).slice(3), ['10月の工事1', '11月の工事1', 'テスト', '11月の工事2']);
+  // main 4行目（偶数・空欄）→ サイト4行目：1行おきの色（B〜P・S・V〜X）
+  same([2, 9, 16, 19, 22, 24].map(c => bg(4, c)), Array(6).fill(BAND));
+  assert.strictEqual(bg(4, 17), '#ffffff', 'Q列は範囲外');
+  // main 6行目（偶数・完工）→ サイト5行目：グレーのまま
+  same([2, 9, 16].map(c => bg(5, c).toLowerCase()), Array(3).fill('#d9d9d9'));
+  // main 7行目（奇数）→ サイト6行目：色なし（サイトの行番号は偶数でも塗らない）
+  same([2, 9, 16].map(c => bg(6, c)), Array(3).fill('#ffffff'));
+  // main 8行目（偶数）→ サイト7行目（奇数）：色あり
+  same([2, 9, 16].map(c => bg(7, c)), Array(3).fill(BAND));
+  // 見出し（1〜3行目）は塗らない
+  same([2, 9].map(c => bg(3, c)), ['#ffffff', '#ffffff']);
+  // 1行おきの条件付き書式はサイト表示から外し、★ の条件付き書式は残す
+  same(d.cfRules.map(x => x.bg), ['#ff0000']);
+  // main はそのまま
+  same(w.src.cfRules.length, 2);
+  assert.strictEqual(w.src.bgs['4,2'], undefined, 'main に色を塗った');
+});
+
+test('サイト表示：決まった形でない1行おきの条件付き書式は、そのまま写す（塗らない）', () => {
+  const w = world(); const { gas } = load(w);
+  w.src.cfRules = [{ formula: '=AND(MOD(ROW(),2)=0,$K4<>"")', bg: '#c9daf8', ranges: [[3, 2, 1037, 15]] }];
+  gas.refreshSite();
+  const d = w.ss.getSheetByName('サイト表示');
+  same(d.cfRules.length, 1);
+  assert.strictEqual(d.bgs['4,2'], undefined);
 });
 
 // ===== 請求金額更新（V列・W列） =====

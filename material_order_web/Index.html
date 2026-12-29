@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>材料入力</title>
+<style>
+  :root{--g:#00463C;--g2:#1F6B5C;--g3:#3D8A78;--lime:#E6F5C8;--red:#D6452F;--pink:#FFE7E1;--ink:#10201C;--mut:#6F817B;--line:#C9D3CF;--bg:#F2F6F4}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Meiryo UI","Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
+  header{background:var(--g);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0}
+  header .user{margin-left:auto;font-size:13px;color:var(--lime)}
+  main{max-width:1080px;margin:0 auto;padding:16px}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .panel h2{font-size:16px;margin:0 0 12px;color:var(--g)}
+  label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+  input,select{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;min-width:0}
+  input:focus,select:focus{outline:2px solid var(--g3);border-color:var(--g3)}
+  .job{display:grid;grid-template-columns:240px 1fr 160px;gap:12px;align-items:end}
+  .job input{width:100%}
+  .jobinfo{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
+  .mat{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:#fff;overflow:hidden}
+  .mat>summary{list-style:none;cursor:pointer;padding:12px 16px;display:flex;align-items:center;gap:12px}
+  .mat>summary::-webkit-details-marker{display:none}
+  .mat>summary .nm{font-weight:bold;color:var(--g);font-size:16px;min-width:140px}
+  .mat>summary .un{font-size:13px;color:var(--mut)}
+  .mat>summary .tot{margin-left:auto;font-size:14px;font-weight:bold}
+  .mat>summary .tot.zero{color:var(--mut);font-weight:normal}
+  .mat>summary .chev{color:var(--g3);transition:transform .15s}
+  .mat[open]>summary{background:var(--lime)}
+  .mat[open]>summary .chev{transform:rotate(90deg)}
+  .body{padding:12px 16px 16px}
+  .opts{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .opts>div{min-width:150px}
+  .opts .other input{width:150px}
+  table{border-collapse:collapse;width:100%}
+  th{font-size:12px;color:var(--mut);text-align:left;font-weight:normal;padding:4px 6px}
+  td{padding:4px 6px;vertical-align:middle}
+  td.no{color:var(--g3);font-weight:bold;width:28px}
+  td input.qty{width:100px;text-align:right}
+  td .kg{font-size:13px;color:var(--mut);white-space:nowrap}
+  td input.note{width:100%}
+  .btn{font:inherit;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--g);background:#fff;color:var(--g)}
+  .btn.primary{background:var(--g);color:#fff;font-weight:bold;padding:10px 22px}
+  .btn.small{padding:4px 10px;font-size:13px}
+  .btn.del{border-color:var(--line);color:var(--mut);padding:3px 8px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .bar{position:sticky;bottom:0;background:#fff;border-top:2px solid var(--g);padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .bar .sum{font-size:14px}
+  .bar .actions{margin-left:auto;display:flex;gap:10px}
+  .msg{padding:10px 14px;border-radius:8px;margin-bottom:12px;display:none}
+  .msg.ok{display:block;background:var(--lime);color:var(--g)}
+  .msg.err{display:block;background:var(--pink);color:var(--red)}
+  .hint{font-size:12px;color:var(--mut)}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);color:var(--g2)}
+  .preview{background:var(--pink);color:var(--red);font-size:12px;padding:4px 10px;border-radius:10px}
+  #confirm table td,#confirm table th{border-bottom:1px solid var(--bg);padding:6px}
+  @media (max-width:720px){.job{grid-template-columns:1fr}.mat>summary .nm{min-width:0}td input.qty{width:70px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>材料入力</h1><span class="tag" style="background:#1F6B5C;color:#E6F5C8">指示書Noごとに、使う時期と数量を入れる</span>
+  <span id="preview" class="preview" style="display:none">プレビュー（保存されません）</span>
+  <span class="user" id="user"></span>
+</header>
+<main>
+  <div id="msg" class="msg"></div>
+
+  <section class="panel">
+    <h2>1. 工事を選ぶ</h2>
+    <div class="job">
+      <div><label for="shijiNo">指示書No（必須）</label><input id="shijiNo" list="jobs" autocomplete="off" placeholder="番号か工事名で探す"><datalist id="jobs"></datalist></div>
+      <div><label for="jobName">工事名</label><input id="jobName"></div>
+      <div><label for="tanto">担当</label><input id="tanto"></div>
+    </div>
+    <div class="jobinfo" id="jobinfo">受注一覧にある指示書Noは、選ぶと工事名と担当が入ります。</div>
+  </section>
+
+  <section class="panel">
+    <h2>2. 材料ごとに、使う時期と数量を入れる</h2>
+    <p class="hint" style="margin-top:-6px">材料名を押すと開きます。1つの材料に使う時期を10行まで入れられます（①〜⑩）。kgで考えるときは「kgで入れる」にすると、単位の数に切り上げて登録します。</p>
+    <div id="mats"></div>
+  </section>
+
+  <section class="panel" id="confirm" style="display:none">
+    <h2>3. 入力内容の確認</h2>
+    <div id="confirmBody"></div>
+  </section>
+</main>
+<div class="bar">
+  <div class="sum" id="sum">まだ数量が入っていません</div>
+  <div class="actions">
+    <button class="btn" id="btnCheck">確認する</button>
+    <button class="btn primary" id="btnSave">登録する</button>
+  </div>
+</div>
+
+<script>
+const OTHER_COUNT = 5;
+let INIT = null, JOBMAP = {};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isGas = typeof google !== 'undefined' && google.script && google.script.run;
+
+// ---- サーバー呼び出し（プレビューでは見本データ） ----
+function call(fn, arg) {
+  if (isGas) return new Promise((ok, ng) => google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](arg));
+  return Promise.resolve(PREVIEW[fn](arg));
+}
+const PREVIEW = {
+  getInitData: () => {
+    const d = new Date(), months = [];
+    for (let i = 0; i < 12; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); months.push(String(m.getFullYear()).slice(2) + String(m.getMonth() + 1).padStart(2, '0')); }
+    return { user: 'preview@example.com', hachuHoho: ['一括発注', '担当発注'], makers: ['キクテック', 'アトミック', '信号機材', '指定なし'], days: ['10日', '20日', '月末'], months,
+      materials: [['溶融_白','袋',20],['溶融_黄','袋',20],['ガラスビーズ','缶',25],['Asプライマー','缶',15],['Coプライマー','缶',15],['ミストグリップ','セット',20],['ホワイトシリカ','袋',25],['EM速乾','缶',16]].map(m => ({name:m[0],unit:m[1],kg:m[2]})),
+      jobs: [{no:'2601-001',name:'（見本）A線 区画線工事',tanto:'見本'},{no:'2601-002',name:'（見本）B交差点 横断歩道',tanto:'見本'}] };
+  },
+  getEntries: () => [],
+  saveEntries: p => ({ id: 'preview', saved: p.lines.length, cancelled: 0 })
+};
+
+// ---- 画面づくり ----
+function opt(list, sel, blank) {
+  return (blank ? '<option value="">' + blank + '</option>' : '') + list.map(v => '<option' + (v === sel ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+}
+function monthOpt(sel) {
+  const list = INIT.months.slice();
+  if (sel && list.indexOf(sel) < 0) list.unshift(sel); // 過去の登録を読み込んだとき
+  return '<option value="">選ぶ</option>' + list.map(v => '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>20' + esc(v.slice(0, 2)) + '年' + Number(v.slice(2)) + '月</option>').join('');
+}
+function matDefs() {
+  const std = INIT.materials.map(m => ({ name: m.name, unit: m.unit, kg: m.kg, kubun: '定番', other: false }));
+  for (let i = 1; i <= OTHER_COUNT; i++) std.push({ name: '', unit: '', kg: 0, kubun: 'その他', other: true, label: 'その他' + i });
+  return std;
+}
+function buildMats() {
+  $('#mats').innerHTML = matDefs().map((m, i) => `
+  <details class="mat" data-i="${i}" data-other="${m.other ? 1 : 0}" data-name="${esc(m.name)}" data-unit="${esc(m.unit)}" data-kg="${m.kg}" data-kubun="${m.kubun}">
+    <summary><span class="chev">▶</span><span class="nm">${esc(m.other ? m.label : m.name)}</span>
+      <span class="un">${m.other ? '品名・単位を入れる' : '（' + esc(m.unit) + '／' + m.kg + 'kg）'}</span>
+      <span class="tot zero">未入力</span></summary>
+    <div class="body">
+      <div class="opts">
+        ${m.other ? `<div class="other"><label>品名</label><input class="oname" placeholder="例：C4000 白"></div>
+        <div class="other"><label>単位</label><input class="ounit" placeholder="例：缶" style="width:80px"></div>
+        <div class="other"><label>1単位kg（分かれば）</label><input class="okg" type="number" min="0" step="0.1" style="width:110px"></div>` : ''}
+        <div><label>発注方法</label><select class="hoho">${opt(INIT.hachuHoho, '', '選ぶ')}</select></div>
+        <div><label>材料メーカー</label><select class="maker">${opt(INIT.makers, '指定なし')}</select></div>
+        <div><label>入れ方</label><select class="mode"><option value="unit">単位の数で入れる</option><option value="kg">kgで入れる</option></select></div>
+      </div>
+      <table><thead><tr><th></th><th>使用時期 年月</th><th>日</th><th class="qh">数量</th><th></th><th>備考</th><th></th></tr></thead><tbody></tbody></table>
+      <button class="btn small add" type="button">＋ 使用時期を追加</button>
+    </div>
+  </details>`).join('');
+  document.querySelectorAll('.mat').forEach(el => { addRow(el); wireMat(el); });
+}
+const CIRC = '①②③④⑤⑥⑦⑧⑨⑩';
+function addRow(el, v) {
+  const tb = el.querySelector('tbody');
+  if (tb.children.length >= 10) return;
+  v = v || {};
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="no"></td>
+    <td><select class="month">${monthOpt(v.month || '')}</select></td>
+    <td><select class="day">${opt(INIT.days, v.day || '', '—')}</select></td>
+    <td><input class="qty" type="number" min="0" step="any" inputmode="decimal" value="${v.qty || ''}"></td>
+    <td><span class="kg"></span></td>
+    <td><input class="note" value="${esc(v.note || '')}" placeholder="任意"></td>
+    <td><button class="btn del" type="button" title="この行を消す">×</button></td>`;
+  tb.appendChild(tr);
+  tr.querySelector('.del').onclick = () => { if (tb.children.length > 1) tr.remove(); else tr.querySelectorAll('input').forEach(i => i.value = ''); renumber(el); refresh(); };
+  renumber(el);
+}
+function renumber(el) {
+  [...el.querySelectorAll('tbody tr')].forEach((tr, i) => tr.querySelector('.no').textContent = CIRC[i]);
+  el.querySelector('.add').disabled = el.querySelectorAll('tbody tr').length >= 10;
+}
+function wireMat(el) {
+  el.querySelector('.add').onclick = () => { addRow(el); refresh(); };
+  el.addEventListener('input', refresh);
+  el.addEventListener('change', refresh);
+}
+function matInfo(el) {
+  const other = el.dataset.other === '1';
+  const name = other ? el.querySelector('.oname').value.trim() : el.dataset.name;
+  const unit = other ? el.querySelector('.ounit').value.trim() : el.dataset.unit;
+  const kg = other ? Number(el.querySelector('.okg').value) || 0 : Number(el.dataset.kg) || 0;
+  return { other, name, unit, kg, kubun: el.dataset.kubun, mode: el.querySelector('.mode').value };
+}
+// 入力値 → 登録する数量（単位）と kg
+function convert(info, raw) {
+  const v = Number(raw);
+  if (!(v > 0)) return null;
+  if (info.mode === 'kg') {
+    if (!info.kg) return { qty: null, kg: v, err: '1単位kgが分からないとkgでは入れられません' };
+    const q = Math.ceil(v / info.kg);
+    return { qty: q, kg: q * info.kg, inputKg: v };
+  }
+  return { qty: v, kg: info.kg ? Math.round(v * info.kg * 10) / 10 : null };
+}
+function refresh() {
+  let lines = 0, mats = 0;
+  document.querySelectorAll('.mat').forEach(el => {
+    const info = matInfo(el);
+    el.querySelector('.qh').textContent = info.mode === 'kg' ? '数量（kg）' : '数量（' + (info.unit || '単位') + '）';
+    let tq = 0, tk = 0, n = 0;
+    el.querySelectorAll('tbody tr').forEach(tr => {
+      const c = convert(info, tr.querySelector('.qty').value);
+      const kgEl = tr.querySelector('.kg');
+      if (!c) { kgEl.textContent = ''; return; }
+      if (c.err) { kgEl.textContent = c.err; kgEl.style.color = 'var(--red)'; return; }
+      kgEl.style.color = '';
+      kgEl.textContent = info.mode === 'kg' ? '→ ' + c.qty + (info.unit || '') + '（' + c.kg + 'kg）' : (c.kg != null ? '＝ ' + c.kg + 'kg' : '');
+      tq += c.qty; tk += c.kg || 0; n++;
+    });
+    const t = el.querySelector('.tot');
+    if (n) { t.classList.remove('zero'); t.textContent = '合計 ' + tq + (info.unit || '') + (tk ? '（' + Math.round(tk * 10) / 10 + 'kg）' : '') + '・' + n + '件'; mats++; lines += n; }
+    else { t.classList.add('zero'); t.textContent = '未入力'; }
+    if (info.other) el.querySelector('summary .nm').textContent = info.name || ('その他' + (Number(el.dataset.i) - INIT.materials.length + 1));
+  });
+  $('#sum').textContent = lines ? mats + '材料・' + lines + '件の使用時期が入っています' : 'まだ数量が入っていません';
+  $('#confirm').style.display = 'none';
+}
+function collect() {
+  const lines = [], errs = [];
+  document.querySelectorAll('.mat').forEach(el => {
+    const info = matInfo(el);
+    const hoho = el.querySelector('.hoho').value, maker = el.querySelector('.maker').value;
+    el.querySelectorAll('tbody tr').forEach((tr, i) => {
+      const c = convert(info, tr.querySelector('.qty').value);
+      if (!c) return;
+      const label = (info.name || 'その他') + ' ' + CIRC[i];
+      if (c.err) { errs.push(label + '：' + c.err); return; }
+      if (info.other && !info.name) errs.push('その他：品名を入れてください');
+      const month = tr.querySelector('.month').value;
+      if (!month) errs.push(label + '：年月を選んでください');
+      let note = tr.querySelector('.note').value.trim();
+      if (c.inputKg) note = ('kg入力 ' + c.inputKg + 'kg ' + note).trim();
+      lines.push({ material: info.name, kubun: info.kubun, hoho, maker, month, day: tr.querySelector('.day').value, qty: c.qty, unit: info.unit, kgPerUnit: info.kg, note });
+    });
+  });
+  return { lines, errs: [...new Set(errs)] };
+}
+function showConfirm() {
+  const { lines, errs } = collect();
+  const no = $('#shijiNo').value.trim();
+  if (!no) errs.unshift('指示書Noを入れてください');
+  if (!lines.length) errs.push('数量が入っている行がありません');
+  if (errs.length) { msg('err', errs.join('<br>')); return null; }
+  msg('', '');
+  lines.sort((a, b) => (a.month + a.day).localeCompare(b.month + b.day));
+  $('#confirmBody').innerHTML = '<p style="margin-top:0">指示書No <b>' + esc(no) + '</b>　' + esc($('#jobName').value) + '</p><table><thead><tr><th>年月</th><th>日</th><th>材料</th><th>数量</th><th>kg</th><th>発注方法</th><th>メーカー</th><th>備考</th></tr></thead><tbody>' +
+    lines.map(l => `<tr><td>${esc(l.month)}</td><td>${esc(l.day)}</td><td>${esc(l.material)}</td><td>${l.qty}${esc(l.unit)}</td><td>${l.kgPerUnit ? Math.round(l.qty * l.kgPerUnit * 10) / 10 : '不明'}</td><td>${esc(l.hoho) || '—'}</td><td>${esc(l.maker)}</td><td>${esc(l.note)}</td></tr>`).join('') + '</tbody></table>';
+  $('#confirm').style.display = 'block';
+  $('#confirm').scrollIntoView({ behavior: 'smooth' });
+  return { shijiNo: no, jobName: $('#jobName').value.trim(), tanto: $('#tanto').value.trim(), lines };
+}
+function msg(kind, html) { const m = $('#msg'); m.className = 'msg ' + kind; m.innerHTML = html; if (kind) window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+// ---- 指示書No ----
+function onJob() {
+  const no = $('#shijiNo').value.trim(), j = JOBMAP[no];
+  if (j) { $('#jobName').value = j.name; $('#tanto').value = j.tanto; }
+  $('#jobinfo').textContent = j ? '受注一覧にある工事です。' : (no ? '受注一覧に見つからない番号です（そのまま登録はできます）。' : '受注一覧にある指示書Noは、選ぶと工事名と担当が入ります。');
+  if (!no) return;
+  call('getEntries', no).then(rows => {
+    if (!rows.length) return;
+    if (!confirm('この指示書Noは登録済みです（' + rows.length + '件）。登録済みの内容を読み込みますか？\n（もう一度登録すると、未発注の行は新しい内容に置き換わります）')) return;
+    loadRows(rows);
+  });
+}
+function loadRows(rows) {
+  buildMats();
+  const els = [...document.querySelectorAll('.mat')];
+  let otherIdx = INIT.materials.length;
+  const byMat = {};
+  rows.forEach(r => (byMat[r.material] = byMat[r.material] || []).push(r));
+  Object.keys(byMat).forEach(name => {
+    let el = els.find(e => e.dataset.other === '0' && e.dataset.name === name);
+    const first = byMat[name][0];
+    if (!el) {
+      el = els[otherIdx++]; if (!el) return;
+      el.querySelector('.oname').value = name; el.querySelector('.ounit').value = first.unit; el.querySelector('.okg').value = first.kgPerUnit || '';
+    }
+    el.querySelector('.hoho').value = first.hoho; el.querySelector('.maker').value = first.maker || '指定なし';
+    el.querySelector('tbody').innerHTML = '';
+    byMat[name].slice(0, 10).forEach(r => addRow(el, r));
+    el.open = true;
+  });
+  refresh();
+}
+
+// ---- 起動 ----
+call('getInitData').then(d => {
+  INIT = d;
+  if (!isGas) $('#preview').style.display = '';
+  $('#user').textContent = d.user || '';
+  $('#jobs').innerHTML = d.jobs.map(j => '<option value="' + esc(j.no) + '">' + esc(j.name) + (j.tanto ? '（' + esc(j.tanto) + '）' : '') + '</option>').join('');
+  d.jobs.forEach(j => JOBMAP[j.no] = j);
+  buildMats(); refresh();
+  $('#shijiNo').addEventListener('change', onJob);
+}).catch(e => msg('err', '読み込みに失敗しました：' + esc(e.message || e)));
+
+$('#btnCheck').onclick = showConfirm;
+$('#btnSave').onclick = () => {
+  const p = showConfirm(); if (!p) return;
+  const b = $('#btnSave'); b.disabled = true; b.textContent = '登録中…';
+  call('saveEntries', p).then(r => {
+    msg('ok', '登録しました（' + r.saved + '件' + (r.cancelled ? '、前の未発注' + r.cancelled + '件は置き換え' : '') + '）。' + (isGas ? '' : '※プレビューのため保存はされていません。'));
+  }).catch(e => msg('err', '登録できませんでした：' + esc(e.message || e)))
+    .finally(() => { b.disabled = false; b.textContent = '登録する'; });
+};
+</script>
+</body>
+</html>

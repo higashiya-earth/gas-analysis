@@ -114,7 +114,7 @@ const PREVIEW = {
   getInitData: () => {
     const d = new Date(), months = [];
     for (let i = 0; i < 12; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); months.push(String(m.getFullYear()).slice(2) + String(m.getMonth() + 1).padStart(2, '0')); }
-    return { user: 'preview@example.com', allowed: true, rosterSize: 0, hachuHoho: ['一括発注', '担当発注'], makers: ['キクテック', 'アトミック', '信号機材', '指定なし'], days: ['10日', '20日', '月末'], months,
+    return { user: 'preview@example.com', allowed: true, denyReason: '', hachuHoho: ['一括発注', '担当発注'], makers: ['キクテック', 'アトミック', '信号機材', '指定なし'], days: ['10日', '20日', '月末'], months,
       materials: [['溶融_白','袋',20],['溶融_黄','袋',20],['ガラスビーズ','缶',25],['Asプライマー','缶',15],['Coプライマー','缶',15],['ミストグリップ','セット',20],['ホワイトシリカ','袋',25],['EM速乾','缶',16]].map(m => ({name:m[0],unit:m[1],kg:m[2]})),
       jobs: [{no:'2601-001',name:'（見本）A線 区画線工事',tanto:'見本'},{no:'2601-002',name:'（見本）B交差点 横断歩道',tanto:'見本'}] };
   },
@@ -299,7 +299,7 @@ call('getInitData').then(d => {
   if (!isGas) $('#preview').style.display = '';
   $('#user').textContent = d.user || '';
   if (!d.allowed) {
-    msg('err', 'このアカウント（' + esc(d.user || '不明') + '）は名簿にないため、登録できません。管理する人に、リストシートの名簿への追加を頼んでください。');
+    msg('err', esc(d.denyReason || 'このアカウントでは登録できません。'));
     $('#btnSave').disabled = true; $('#btnCheck').disabled = true;
     $('#shijiNo').disabled = true;
   }

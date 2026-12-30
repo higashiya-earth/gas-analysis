@@ -7,7 +7,7 @@
  *
  * 保存先：このスクリプトを入れたスプレッドシート
  *   - 「材料入力」  … 1行 = 指示書No × 材料 × 使用時期（縦持ち）
- *   - 「リスト」    … 発注方法・材料メーカー・使用時期・材料マスタ・登録できる人の名簿（K〜L列）
+ *   - 「リスト」    … 発注方法・材料メーカー・使用時期・材料マスタ・登録できるGoogleグループ（K列）
  *   - 「月別集計」  … 材料 × 年月の合計（kg）
  *
  * 公開範囲：appsscript.json で access = DOMAIN（社内のGoogleアカウントだけが開ける）
@@ -29,8 +29,8 @@ const CONFIG = {
 const SHEET_ENTRY = '材料入力';
 const SHEET_LIST = 'リスト';
 const SHEET_SUM = '月別集計';
-// 名簿：リストシートのK列＝メールアドレス、L列＝名前（任意）
-const ROSTER_COL = 11;
+// 登録できる人：リストシートのK列＝Googleグループのアドレス
+const GROUP_COL = 11;
 
 const ENTRY_HEADERS = [
   '登録ID', '登録日時', '入力者', '指示書No', '工事名', '担当',
@@ -66,11 +66,11 @@ function getInitData() {
   ensureSheets_(ss);
   const list = ss.getSheetByName(SHEET_LIST);
   const user = Session.getActiveUser().getEmail();
-  const roster = readRoster_(list);
+  const access = accessFor_(list);
   return {
     user: user,
-    allowed: isAllowed_(user, roster),
-    rosterSize: roster.length,
+    allowed: access.ok,
+    denyReason: access.reason,
     hachuHoho: readListColumn_(list, 1),
     makers: readListColumn_(list, 2),
     days: readListColumn_(list, 3),
@@ -177,8 +177,8 @@ function ensureSheets_(ss) {
     list.getRange(2, 3, 3, 1).setValues([['10日'], ['20日'], ['月末']]);
     list.getRange(2, 5, DEFAULT_MATERIALS.length, 3).setValues(DEFAULT_MATERIALS);
     list.getRange('I1').setValue('候補を増やすときは各列の一番下に続けて入力（途中に空白を入れない）。材料はE〜G列。');
-    list.getRange(1, ROSTER_COL, 1, 2).setValues([['登録できる人（メール）', '名前']]).setFontWeight('bold');
-    list.getRange(2, ROSTER_COL + 2).setValue('K列が空のあいだは、社内の全員が登録できる。1人でも入れると、K列にある人だけが登録できる。');
+    list.getRange(1, GROUP_COL, 1, 2).setValues([['登録できるグループ（メール）', 'メモ']]).setFontWeight('bold');
+    list.getRange(2, GROUP_COL + 2).setValue('K列が空のあいだは、社内の全員が登録できる。グループのアドレスを入れると、そのグループのメンバーだけが登録できる（複数可）。');
   }
   if (!ss.getSheetByName(SHEET_SUM)) {
     const sum = ss.insertSheet(SHEET_SUM);
@@ -240,26 +240,44 @@ function readJobs_() {
   }
 }
 
-// ===== 名簿 =====
-function readRoster_(list) {
-  return readListColumn_(list, ROSTER_COL).map(normEmail_).filter(e => e.indexOf('@') > 0);
+// ===== 登録できる人（Googleグループ） =====
+// リストシートK列にGoogleグループのアドレス（例：hachu@nlg.co.jp）を入れる。複数可（どれかに入っていればよい）。
+// K列が空なら、社内の全員が登録できる。
+function readGroups_(list) {
+  return readListColumn_(list, GROUP_COL).map(normEmail_).filter(e => e.indexOf('@') > 0);
 }
 
 function normEmail_(e) {
   return String(e || '').trim().toLowerCase();
 }
 
-/** 名簿が空なら全員、1人でも入っていれば名簿にある人だけ */
-function isAllowed_(email, roster) {
-  if (!roster.length) return true;
-  return roster.indexOf(normEmail_(email)) >= 0;
+/** { ok: true/false, reason: 止めた理由 } */
+function checkAccess_(email, groups) {
+  if (!groups.length) return { ok: true, reason: '' };
+  if (!email) return { ok: false, reason: 'ログイン中のアカウントを確認できません。' };
+  const errors = [];
+  for (const g of groups) {
+    try {
+      // hasUser は、そのグループの直接のメンバーかどうかを見る
+      if (GroupsApp.getGroupByEmail(g).hasUser(email)) return { ok: true, reason: '' };
+    } catch (e) {
+      errors.push(g);
+      console.warn('グループを確認できません: ' + g + ' / ' + e);
+    }
+  }
+  if (errors.length === groups.length) {
+    return { ok: false, reason: 'グループ（' + errors.join('、') + '）のメンバーを確認できません。デプロイした人がメンバーを見られる設定か、管理する人に確認してください。' };
+  }
+  return { ok: false, reason: 'このアカウント（' + email + '）は、登録できるグループ（' + groups.join('、') + '）に入っていません。管理する人に、グループへの追加を頼んでください。' };
+}
+
+function accessFor_(list) {
+  return checkAccess_(Session.getActiveUser().getEmail(), list ? readGroups_(list) : []);
 }
 
 function assertAllowed_() {
-  const list = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LIST);
-  const user = Session.getActiveUser().getEmail();
-  if (!list || isAllowed_(user, readRoster_(list))) return;
-  throw new Error('このアカウント（' + (user || '不明') + '）は名簿にないため登録できません。管理する人に、リストシートの名簿への追加を頼んでください。');
+  const a = accessFor_(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LIST));
+  if (!a.ok) throw new Error(a.reason);
 }
 
 function colIndex_() {

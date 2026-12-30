@@ -9,7 +9,7 @@
  *   - 「材料入力」  … 1行 = 指示書No × 材料 × 使用時期（縦持ち）
  *   - 「リスト」    … 発注方法・材料メーカー・使用時期・材料マスタ・登録できる人とグループ（K列）
  *
- * 指示書Noの候補：工事インデックス_main の「工事Index」（フラグが「完工」の工事は除く）
+ * 指示書Noの候補：工事インデックス_main の「工事Index」（フラグが「完工」「中止」「重複」の工事は除く）
  *   - 「月別集計」  … 材料 × 年月の合計（kg）
  *
  * 公開範囲：appsscript.json で access = DOMAIN（社内のGoogleアカウントだけが開ける）
@@ -23,7 +23,7 @@ const CONFIG = {
   INDEX_FIRST_ROW: 3,
   // 列：B=日付, C=指示書No, D=枝番（指示書No＝C＋D）, E=担当者, J=工事個所, K=工事名, L=工事予定日, S=フラグ
   IDX_COL: { date: 2, no: 3, eda: 4, tanto: 5, place: 10, name: 11, yotei: 12, flag: 19 },
-  EXCLUDE_FLAGS: ['完工'],     // このフラグの工事は選べない
+  EXCLUDE_FLAGS: ['完工', '中止', '重複'],     // このフラグの工事は選べない
   MAX_ROWS_PER_MATERIAL: 10,   // ①〜⑩
   MONTHS_AHEAD: 12             // 年月の候補（当月から12か月）
 };
@@ -113,7 +113,7 @@ function saveEntries(payload) {
   const idx = readJobs_();
   if (idx.error) throw new Error(idx.error);
   const job = idx.jobs.filter(j => j.no === shijiNo)[0];
-  if (!job) throw new Error('指示書No ' + shijiNo + ' は、工事インデックスにないか「完工」です。');
+  if (!job) throw new Error('指示書No ' + shijiNo + ' は、工事インデックスにないか、フラグが「' + CONFIG.EXCLUDE_FLAGS.join('」「') + '」です。');
   const lines = (payload.lines || []).filter(l => Number(l.qty) > 0);
   if (!lines.length) throw new Error('数量が入っている行がありません。');
   lines.forEach(l => {
@@ -226,7 +226,7 @@ function nextMonths_(n) {
 
 /**
  * 工事インデックス_main の「工事Index」から、選べる工事を集める。
- * 指示書No＝C列＋D列（枝番）。フラグ（S列）が「完工」の行は除く。日付（B列）の新しい順。
+ * 指示書No＝C列＋D列（枝番）。フラグ（S列）が「完工」「中止」「重複」の行は除く。日付（B列）の新しい順。
  * 返り値：{ jobs: [{no, name, place, tanto, date, yotei, flag}], error: 読めなかったときの理由 }
  */
 function readJobs_() {

@@ -84,7 +84,7 @@
       <div><span>工事名</span><b id="jName"></b></div><div><span>工事個所</span><b id="jPlace"></b></div>
       <div><span>担当者</span><b id="jTanto"></b></div><div><span>工事予定日</span><b id="jYotei"></b></div>
     </div>
-    <div class="jobinfo" id="jobinfo">工事インデックスにある工事（完工を除く）から選びます。</div>
+    <div class="jobinfo" id="jobinfo">工事インデックスにある工事（完工・中止・重複を除く）から選びます。</div>
   </section>
 
   <section class="panel">
@@ -269,7 +269,7 @@ function showConfirm() {
 }
 function msg(kind, html) { const m = $('#msg'); m.className = 'msg ' + kind; m.innerHTML = html; if (kind) window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
-// ---- 指示書No（工事インデックスから。完工は除く） ----
+// ---- 指示書No（工事インデックスから。完工・中止・重複は除く） ----
 // 絞り込み用：全角半角・大文字小文字・カタカナひらがなをそろえる
 const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, '');
 function jobLabel(j) { return j.no + '｜' + (j.name || '（工事名なし）') + (j.place ? '｜' + j.place : '') + (j.tanto ? '（' + j.tanto + '）' : ''); }
@@ -286,7 +286,7 @@ function onJob() {
   const no = $('#shijiNo').value, j = JOBMAP[no];
   $('#jobcard').style.display = j ? '' : 'none';
   if (j) { $('#jName').textContent = j.name || '—'; $('#jPlace').textContent = j.place || '—'; $('#jTanto').textContent = j.tanto || '—'; $('#jYotei').textContent = j.yotei || '—'; }
-  $('#jobinfo').textContent = j ? '工事インデックスの日付 ' + (j.date || '—') + (j.flag ? '／フラグ：' + j.flag : '') : '工事インデックスにある工事（完工を除く）から選びます。';
+  $('#jobinfo').textContent = j ? '工事インデックスの日付 ' + (j.date || '—') + (j.flag ? '／フラグ：' + j.flag : '') : '工事インデックスにある工事（完工・中止・重複を除く）から選びます。';
   if (!no) return;
   call('getEntries', no).then(rows => {
     if (!rows.length) return;

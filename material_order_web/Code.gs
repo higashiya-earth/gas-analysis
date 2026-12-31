@@ -437,6 +437,7 @@ function onOpen() {
     .addItem('1時間ごとの紐づけを止める', 'stopHourly')
     .addSeparator()
     .addItem('シートを整える（足りないシート・列を作る）', 'setup')
+    .addItem('閲覧シートの見た目を整える', 'restyleViews')
     .addToUi();
 }
 function linkReceiptsMenu() {
@@ -489,46 +490,85 @@ function ensureSheets_(ss) {
     cs.getRange(2, 1, CONF_ITEMS.length, 3).setValues(CONF_ITEMS);
     cs.getRange('B:B').setNumberFormat('@');
   }
-  if (!ss.getSheetByName(SHEET_SUM)) {
-    const sum = ss.insertSheet(SHEET_SUM);
-    sum.getRange('A1').setValue('材料×年月の合計（kg）。状態が「取消」の行は除く。');
-    // 材料入力：G=材料名, K=年月, P=数量kg, R=状態
-    sum.getRange('A3').setFormula(
-      "=IFERROR(QUERY('" + SHEET_ENTRY + "'!A:R,\"select G, sum(P) where R <> '取消' and G is not null group by G pivot K label sum(P) ''\",1),\"まだ登録がありません\")");
-  }
   const v = viewFormulas_();
-  [[SHEET_CAL, v.calNote, v.cal], [SHEET_TL, v.tlNote, v.tl]].forEach(([name, note, f]) => {
+  [[SHEET_CAL, v.cal], [SHEET_TL, v.tl], [SHEET_SUM, v.sum]].forEach(([name, f]) => {
     if (ss.getSheetByName(name)) return;
     const s = ss.insertSheet(name);
-    s.getRange('A1').setValue(note);
     s.getRange('A3').setFormula(f);
-    s.setFrozenRows(3);
-    s.setFrozenColumns(1);
-    if (name === SHEET_TL) {
-      const rule = SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('No待ち')
-        .setFontColor('#D6452F').setBackground('#FFE7E1').setRanges([s.getRange('A4:A')]).build();
-      s.setConditionalFormatRules([rule]);
-    }
+    styleView_(s, name);
   });
 }
 
 /**
- * 閲覧用の数式。材料入力の列：D=指示書No, E=工事名, G=材料名, K=年月, L=日, M=数量, N=単位, R=状態, T=受付日
- * 旬：10日＝①上旬、20日＝②中旬、月末＝③下旬、日の指定なし＝④月内（番号は並び順のため）
+ * 閲覧用の数式。材料入力の列：D=指示書No, E=工事名, G=材料名, K=年月, L=日, M=数量, N=単位, P=数量kg, R=状態, T=受付日
+ * 列の見出し：「26/12（改行）①上旬」。旬：10日＝①上旬、20日＝②中旬、月末＝③下旬、日の指定なし＝④月内（番号は並び順のため）
  */
 function viewFormulas_() {
   const E = "'" + SHEET_ENTRY + "'!";
   const r = c => E + c + '2:' + c;
-  const jun = 'ARRAYFORMULA(IF(' + r('G') + '="",,' + r('K') + '&" "&IFS(' + r('L') + '="10日","①上旬",' + r('L') + '="20日","②中旬",' + r('L') + '="月末","③下旬",TRUE,"④月内")))';
+  const ym = 'LEFT(' + r('K') + ',2)&"/"&RIGHT(' + r('K') + ',2)';
+  const jun = 'ARRAYFORMULA(IF(' + r('G') + '="",,' + ym + '&CHAR(10)&IFS(' + r('L') + '="10日","①上旬",' + r('L') + '="20日","②中旬",' + r('L') + '="月末","③下旬",TRUE,"④月内")))';
   const mat = r('G') + '&"（"&' + r('N') + '&"）"';
-  const q = (label, title) => '=IFERROR(QUERY({' + label + ',' + jun + ',' + r('M') + ',' + r('R') + '},' +
-    '"select Col1, sum(Col3) where Col4 <> \'取消\' and Col1 is not null group by Col1 pivot Col2 label Col1 \'' + title + '\'",0),"まだ登録がありません")';
+  const q = (label, col2, val, title, extra) => '=IFERROR(QUERY({' + label + ',' + col2 + ',' + val + ',' + r('R') + '},' +
+    '"select Col1, sum(Col3) where Col4 <> \'取消\' and Col1 is not null' + (extra || '') + ' group by Col1 pivot Col2 label Col1 \'' + title + '\'",0),"まだ登録がありません")';
   return {
-    calNote: '材料カレンダー：材料 × 旬（上旬＝10日・中旬＝20日・下旬＝月末・月内＝日の指定なし）の数量の合計。取消は除く。数式で作る閲覧用なので書き込まない。',
-    cal: q('ARRAYFORMULA(IF(' + r('G') + '="",,' + mat + '))', '材料（単位）'),
-    tlNote: '材料タイムライン：工事 × 材料 × 旬の数量。指示書Noがまだの受注は「No待ち 受付日 工事名」で赤く出る。数式で作る閲覧用なので書き込まない。',
-    tl: q('ARRAYFORMULA(IF(' + r('G') + '="",,IF(' + r('D') + '<>"",' + r('D') + '&" "&' + r('E') + ',"No待ち "&' + r('T') + '&" "&' + r('E') + ')&"｜"&' + mat + '))', '工事｜材料（単位）')
+    cal: q('ARRAYFORMULA(IF(' + r('G') + '="",,' + mat + '))', jun, r('M'), '材料（単位）'),
+    tl: q('ARRAYFORMULA(IF(' + r('G') + '="",,IF(' + r('D') + '<>"",' + r('D') + '&" "&' + r('E') + ',"No待ち "&' + r('T') + '&" "&' + r('E') + ')&"｜"&' + mat + '))', jun, r('M'), '工事｜材料（単位）'),
+    sum: q(r('G'), 'ARRAYFORMULA(IF(' + r('G') + '="",,' + ym + '))', r('P'), '材料', ' and Col3 is not null')
   };
+}
+
+// 閲覧シートの見出しと説明（A1・A2）
+const VIEW_TEXT = {};
+VIEW_TEXT[SHEET_CAL] = ['材料カレンダー', 'いつ・どの材料を・どれだけ使うか（材料 × 旬の数量の合計）。上旬＝10日、中旬＝20日、下旬＝月末、月内＝日の指定なし。取消は除く。数式で作るので書き込まない。', 200];
+VIEW_TEXT[SHEET_TL] = ['材料タイムライン', 'どの工事が・いつ・何を使うか（工事 × 材料 × 旬の数量）。指示書Noがまだの受注は「No待ち」で赤く出る。取消は除く。数式で作るので書き込まない。', 380];
+VIEW_TEXT[SHEET_SUM] = ['月別集計（kg）', '材料 × 年月の重さの合計（kg）。kgがない材料（その他）は出ない。取消は除く。数式で作るので書き込まない。', 200];
+
+/**
+ * 閲覧シートの見た目（メニュー「閲覧シートの見た目を整える」でも使う）
+ * 1行目：見出し、2行目：説明、3行目：表の見出し（緑）、4行目から：表（1行おきに薄い色、数は多いほど濃い緑）
+ */
+function styleView_(s, name) {
+  const t = VIEW_TEXT[name];
+  if (!t) return;
+  const G = '#00463C', MUT = '#6F817B';
+  const rows = Math.max(s.getMaxRows(), 200), cols = Math.max(s.getMaxColumns(), 60);
+  if (s.getMaxRows() < rows) s.insertRowsAfter(s.getMaxRows(), rows - s.getMaxRows());
+  if (s.getMaxColumns() < cols) s.insertColumnsAfter(s.getMaxColumns(), cols - s.getMaxColumns());
+  s.setHiddenGridlines(true);
+  s.getRange(1, 1, rows, cols).setFontSize(10).setVerticalAlignment('middle').setFontColor('#10201C');
+  s.getRange('A1').setValue(t[0]).setFontSize(16).setFontWeight('bold').setFontColor(G);
+  s.getRange('A2').setValue(t[1]).setFontSize(9).setFontColor(MUT);
+  s.setRowHeight(1, 34); s.setRowHeight(2, 22); s.setRowHeight(3, 42);
+  s.setRowHeights(4, rows - 3, 24);
+  s.setColumnWidth(1, t[2]);
+  s.setColumnWidths(2, cols - 1, 64);
+  s.getRange(3, 1, 1, cols).setWrap(true).setFontWeight('bold').setHorizontalAlignment('center');
+  s.getRange('A3').setHorizontalAlignment('left');
+  s.getRange(4, 2, rows - 3, cols - 1).setHorizontalAlignment('center').setNumberFormat(name === SHEET_SUM ? '#,##0;-#,##0;;@' : 'General;-General;;@');
+  s.getRange(4, 1, rows - 3, 1).setFontWeight(name === SHEET_TL ? 'normal' : 'bold').setFontColor(name === SHEET_TL ? '#10201C' : G);
+  s.setFrozenRows(3);
+  s.setFrozenColumns(1);
+  const table = s.getRange(4, 1, rows - 3, cols), nums = s.getRange(4, 2, rows - 3, cols - 1);
+  const rules = [];
+  if (name === SHEET_TL) rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextStartsWith('No待ち')
+    .setFontColor('#D6452F').setBackground('#FFE7E1').setRanges([s.getRange(4, 1, rows - 3, 1)]).build());
+  rules.push(SpreadsheetApp.newConditionalFormatRule().setGradientMinpoint('#EEF7E2').setGradientMaxpoint('#7DBE9C').setRanges([nums]).build());
+  rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A4<>"",ISEVEN(ROW()))').setBackground('#F2F6F4').setRanges([table]).build());
+  rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(A$3<>"",A$3<>"まだ登録がありません")').setBackground(G).setFontColor('#FFFFFF').setRanges([s.getRange(3, 1, 1, cols)]).build());
+  s.setConditionalFormatRules(rules);
+}
+
+/** メニューから：3つの閲覧シートの数式と見た目を整え直す（中身は材料入力から作り直されるので消えない） */
+function restyleViews() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheets_(ss);
+  const v = viewFormulas_();
+  [[SHEET_CAL, v.cal], [SHEET_TL, v.tl], [SHEET_SUM, v.sum]].forEach(([name, f]) => {
+    const s = ss.getSheetByName(name);
+    s.getRange('A3').setFormula(f);
+    styleView_(s, name);
+  });
 }
 
 // ===== 読み込み =====

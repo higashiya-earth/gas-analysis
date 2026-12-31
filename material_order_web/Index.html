@@ -62,19 +62,37 @@
   .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);color:var(--g2)}
   .preview{background:var(--pink);color:var(--red);font-size:12px;padding:4px 10px;border-radius:10px}
   #confirm table td,#confirm table th{border-bottom:1px solid var(--bg);padding:6px}
+  .env{background:#E67E22;color:#fff;font-size:12px;padding:3px 10px;border-radius:10px;font-weight:bold}
+  .jobinfo a{color:var(--g2)}
+  .done{text-align:center;padding:40px 20px}
+  .done h2{font-size:20px}
+  .done p{color:var(--mut);line-height:1.8}
   @media (max-width:720px){.job{grid-template-columns:1fr}.mat>summary .nm{min-width:0}td input.qty{width:70px}.jobcard{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <header>
-  <h1>材料使用量入力</h1><span class="tag" style="background:#1F6B5C;color:#E6F5C8">指示書Noごとに材料数量と使用時期を入力する</span>
+  <h1>材料使用量入力</h1><span class="tag" id="subtitle" style="background:#1F6B5C;color:#E6F5C8">指示書Noごとに材料数量と使用時期を入力する</span>
+  <span id="env" class="env" style="display:none">テスト</span>
   <span id="preview" class="preview" style="display:none">プレビュー（保存されません）</span>
   <span class="user" id="user"></span>
 </header>
 <main>
   <div id="msg" class="msg"></div>
 
-  <section class="panel">
+  <section class="panel" id="secReceipt" style="display:none">
+    <h2>1. 受注を選ぶ（フォームで送ったもの）</h2>
+    <div class="job">
+      <div><label for="receipt">受注（必須）<span class="cnt" id="rcCount"></span></label><select id="receipt"></select></div>
+    </div>
+    <div class="jobcard" id="rcard" style="display:none">
+      <div><span>工事名</span><b id="rName"></b></div><div><span>工事場所</span><b id="rPlace"></b></div>
+      <div><span>元請業者</span><b id="rMoto"></b></div><div><span>工事時期</span><b id="rJiki"></b></div>
+    </div>
+    <div class="jobinfo" id="rcinfo"></div>
+  </section>
+
+  <section class="panel" id="secJob">
     <h2>1. 工事を選ぶ</h2>
     <div class="job">
       <div><label for="jobFilter">絞り込み（番号・工事名・場所・担当の一部）<span class="cnt" id="jobCount"></span></label><input id="jobFilter" autocomplete="off" placeholder="例：池尻、2633、後藤"></div>
@@ -93,6 +111,11 @@
     <div id="mats"></div>
   </section>
 
+  <section class="panel done" id="done" style="display:none">
+    <h2 id="doneTitle"></h2>
+    <p id="doneText"></p>
+  </section>
+
   <section class="panel" id="confirm" style="display:none">
     <h2>3. 入力内容の確認</h2>
     <div id="confirmBody"></div>
@@ -101,6 +124,7 @@
 <div class="bar">
   <div class="sum" id="sum">まだ数量が入っていません</div>
   <div class="actions">
+    <button class="btn" id="btnSkip" style="display:none">材料なしで閉じる</button>
     <button class="btn" id="btnCheck">確認する</button>
     <button class="btn primary" id="btnSave">登録する</button>
   </div>
@@ -109,7 +133,13 @@
 <script>
 const OTHER_COUNT = 5;
 const DEFAULT_HOHO_STD = '一括発注', DEFAULT_HOHO_OTHER = '担当発注', DEFAULT_MAKER = '指定なし';
-let INIT = null, JOBMAP = {};
+let INIT = null, JOBMAP = {}, RCMAP = {};
+// 入口：'form'＝入口①（フォームの続き。指示書Noは聞かない）、'no'＝入口②（指示書Noを選ぶ）
+const MODE = (function () {
+  const t = '<?= mode ?>';
+  if (t.charAt(0) === '<') return new URLSearchParams(location.search).get('from') === 'form' ? 'form' : 'no'; // プレビュー
+  return t === 'form' ? 'form' : 'no';
+})();
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isGas = typeof google !== 'undefined' && google.script && google.script.run;
@@ -120,15 +150,18 @@ function call(fn, arg) {
   return Promise.resolve(PREVIEW[fn](arg));
 }
 const PREVIEW = {
-  getInitData: () => {
+  getInitData: mode => {
     const d = new Date(), months = [];
     for (let i = 0; i < 12; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); months.push(String(m.getFullYear()).slice(2) + String(m.getMonth() + 1).padStart(2, '0')); }
     return { user: 'preview@example.com', allowed: true, denyReason: '', hachuHoho: ['一括発注', '担当発注'], makers: ['キクテック', 'アトミック', '信号機材', '指定なし'], days: ['10日', '20日', '月末'], months,
       materials: [['溶融_白','袋',20],['溶融_黄','袋',20],['ガラスビーズ','缶',25],['Asプライマー','缶',15],['Coプライマー','缶',15],['ミストグリップ','セット',20],['ホワイトシリカ','袋',25],['EM速乾','缶',16]].map(m => ({name:m[0],unit:m[1],kg:m[2]})),
       jobs: [{no:'9900001001',name:'（見本）A線 区画線工事',place:'見本市1丁目',tanto:'見本',date:'2026/12/24',yotei:'2027/01/15',flag:''},
-             {no:'9900002002',name:'（見本）B交差点 横断歩道',place:'見本市2丁目',tanto:'見本',date:'2026/12/20',yotei:'',flag:''}], jobsError: '' };
+             {no:'9900002002',name:'（見本）B交差点 横断歩道',place:'見本市2丁目',tanto:'見本',date:'2026/12/20',yotei:'',flag:''}], jobsError: '',
+      env: 'test', mode, webUrl: '',
+      receipts: [{id:'R261230-101500-preview',ts:'2026/12/30 10:15',date:'2026/12/30',name:'（見本）C線 区画線',place:'見本市3丁目',amount:'350000',moto:'見本建設',jiki:'2027年1月',tanto:'',entered:false,linkedNo:''},
+                 {id:'R261228-090000-preview',ts:'2026/12/28 09:00',date:'2026/12/28',name:'（見本）D駐車場',place:'見本市4丁目',amount:'120000',moto:'見本商事',jiki:'2月',tanto:'',entered:true,linkedNo:''}], receiptsError: '' };
   },
-  getEntries: () => [],
+  getEntries: a => (a && typeof a === 'object') ? { rows: [], linkedNo: '' } : [],
   saveEntries: p => ({ id: 'preview', saved: p.lines.length, cancelled: 0 })
 };
 
@@ -255,17 +288,18 @@ function collect() {
 }
 function showConfirm() {
   const { lines, errs } = collect();
-  const no = $('#shijiNo').value, j = JOBMAP[no];
-  if (!no) errs.unshift('指示書Noを選んでください');
+  const form = MODE === 'form';
+  const no = form ? $('#receipt').value : $('#shijiNo').value, j = form ? RCMAP[no] : JOBMAP[no];
+  if (!no) errs.unshift(form ? '受注を選んでください' : '指示書Noを選んでください');
   if (!lines.length) errs.push('数量が入っている行がありません');
   if (errs.length) { msg('err', errs.map(esc).join('<br>')); return null; }
   msg('', '');
   lines.sort((a, b) => (a.month + a.day).localeCompare(b.month + b.day));
-  $('#confirmBody').innerHTML = '<p style="margin-top:0">指示書No <b>' + esc(no) + '</b>　' + esc(j ? j.name : '') + '</p><table><thead><tr><th>年月</th><th>日</th><th>材料</th><th>数量</th><th>kg</th><th>発注方法</th><th>メーカー</th><th>備考</th></tr></thead><tbody>' +
+  $('#confirmBody').innerHTML = '<p style="margin-top:0">' + (form ? '受注 <b>' + esc(j ? j.ts : no) + '</b>　' + esc(j ? j.name : '') + '（指示書Noは決まったあとで自動でつながります）' : '指示書No <b>' + esc(no) + '</b>　' + esc(j ? j.name : '')) + '</p><table><thead><tr><th>年月</th><th>日</th><th>材料</th><th>数量</th><th>kg</th><th>発注方法</th><th>メーカー</th><th>備考</th></tr></thead><tbody>' +
     lines.map(l => `<tr><td>${esc(l.month)}</td><td>${esc(l.day)}</td><td>${esc(l.material)}</td><td>${l.qty}${esc(l.unit)}</td><td>${l.kgPerUnit ? Math.round(l.qty * l.kgPerUnit * 10) / 10 : '—'}</td><td>${esc(l.hoho) || '—'}</td><td>${esc(l.maker) || '—'}</td><td>${esc(l.note)}</td></tr>`).join('') + '</tbody></table>';
   $('#confirm').style.display = 'block';
   $('#confirm').scrollIntoView({ behavior: 'smooth' });
-  return { shijiNo: no, lines };
+  return form ? { mode: 'form', receiptId: no, lines } : { mode: 'no', shijiNo: no, lines };
 }
 function msg(kind, html) { const m = $('#msg'); m.className = 'msg ' + kind; m.innerHTML = html; if (kind) window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
@@ -319,8 +353,51 @@ function loadRows(rows) {
 }
 
 // ---- 起動 ----
-call('getInitData').then(d => {
+// ---- 入口①：受注（フォームで送ったもの）を選ぶ ----
+function rcLabel(r) { return r.ts + '｜' + (r.name || '（工事名なし）') + (r.place ? '｜' + r.place : '') + (r.linkedNo ? '（指示書No ' + r.linkedNo + '）' : r.entered ? '（登録済み）' : ''); }
+function renderReceipts() {
+  const list = INIT.receipts;
+  $('#receipt').innerHTML = '<option value="">' + (list.length ? '選ぶ（' + list.length + '件）' : '選べる受注がありません') + '</option>' +
+    list.map(r => '<option value="' + esc(r.id) + '">' + esc(rcLabel(r)) + '</option>').join('');
+  $('#rcCount').textContent = list.length ? '直近の自分の送信 ' + list.length + '件' : '';
+  const link = INIT.webUrl ? '<a href="' + esc(INIT.webUrl) + '" target="_top">入口②（指示書Noで入れる）はこちら</a>' : '入口②（指示書Noで入れる）';
+  $('#rcinfo').innerHTML = 'フォームで送った受注から選びます。<b>指示書Noはまだ決まっていないので入れません。</b>決まると自動でつながります。<br>指示書Noが決まっている工事は、' + link + '。';
+}
+function onReceipt() {
+  const id = $('#receipt').value, r = RCMAP[id];
+  $('#rcard').style.display = r ? '' : 'none';
+  $('#btnSave').disabled = false;
+  if (r) { $('#rName').textContent = r.name || '—'; $('#rPlace').textContent = r.place || '—'; $('#rMoto').textContent = r.moto || '—'; $('#rJiki').textContent = r.jiki || '—'; }
+  if (!r || !r.entered) return;
+  call('getEntries', { receiptId: id }).then(res => {
+    if (res.linkedNo) {
+      msg('err', 'この受注は、すでに指示書No ' + esc(res.linkedNo) + ' につながっています。直すときは、入口②で指示書Noを選んでください。');
+      $('#btnSave').disabled = true; return;
+    }
+    if (!res.rows.length) return;
+    if (!confirm('この受注は登録済みです（' + res.rows.length + '件）。登録済みの内容を読み込みますか？\n（もう一度登録すると、未発注の行は新しい内容に置き換わります）')) return;
+    loadRows(res.rows);
+  }).catch(e => msg('err', esc(e.message || e)));
+}
+function showDone(title, text) {
+  ['#secReceipt', '#secJob', '#confirm', '.bar'].forEach(q => document.querySelectorAll(q).forEach(el => el.style.display = 'none'));
+  document.querySelectorAll('main > section.panel:not(#done)').forEach(el => el.style.display = 'none');
+  $('#doneTitle').textContent = title; $('#doneText').innerHTML = text; $('#done').style.display = '';
+  window.scrollTo({ top: 0 });
+}
+const DONE_NOTE = 'このタブは閉じてかまいません。<br>あとで直すときや、指示書Noが決まったあとは、材料使用量入力（入口②）から入れられます。';
+
+call('getInitData', MODE).then(d => {
   INIT = d;
+  if (d.env === 'test') $('#env').style.display = '';
+  if (MODE === 'form') {
+    $('#subtitle').textContent = '受注ごとに材料数量と使用時期を入力する（フォームの続き）';
+    $('#secReceipt').style.display = ''; $('#secJob').style.display = 'none'; $('#btnSkip').style.display = '';
+    d.receipts.forEach(r => RCMAP[r.id] = r);
+    renderReceipts();
+    if (d.receiptsError) msg('err', esc(d.receiptsError));
+    $('#receipt').addEventListener('change', onReceipt);
+  }
   if (!isGas) $('#preview').style.display = '';
   $('#user').textContent = d.user || '';
   d.jobs.forEach(j => JOBMAP[j.no] = j);
@@ -329,7 +406,7 @@ call('getInitData').then(d => {
   if (!d.allowed) {
     msg('err', esc(d.denyReason || 'このアカウントでは登録できません。'));
     $('#btnSave').disabled = true; $('#btnCheck').disabled = true;
-    $('#shijiNo').disabled = true; $('#jobFilter').disabled = true;
+    $('#shijiNo').disabled = true; $('#jobFilter').disabled = true; $('#receipt').disabled = true;
   }
   buildMats(); refresh();
   $('#jobFilter').addEventListener('input', renderJobs);
@@ -337,11 +414,16 @@ call('getInitData').then(d => {
 }).catch(e => msg('err', '読み込みに失敗しました：' + esc(e.message || e)));
 
 $('#btnCheck').onclick = showConfirm;
+$('#btnSkip').onclick = () => {
+  if (!confirm('材料は入れずに終わりますか？（フォームの入力は送信済みです）')) return;
+  showDone('材料は入れずに終わりました', DONE_NOTE);
+};
 $('#btnSave').onclick = () => {
   const p = showConfirm(); if (!p) return;
   const b = $('#btnSave'); b.disabled = true; b.textContent = '登録中…';
   call('saveEntries', p).then(r => {
-    msg('ok', '登録しました（' + r.saved + '件' + (r.cancelled ? '、前の未発注' + r.cancelled + '件は置き換え' : '') + '）。' + (isGas ? '' : '※プレビューのため保存はされていません。'));
+    const t = '登録しました（' + r.saved + '件' + (r.cancelled ? '、前の未発注' + r.cancelled + '件は置き換え' : '') + '）。' + (isGas ? '' : '※プレビューのため保存はされていません。');
+    if (MODE === 'form') showDone(t, '指示書Noが決まると、自動でこの受注につながります。<br>' + DONE_NOTE); else msg('ok', t);
   }).catch(e => msg('err', '登録できませんでした：' + esc(e.message || e)))
     .finally(() => { b.disabled = false; b.textContent = '登録する'; });
 };
